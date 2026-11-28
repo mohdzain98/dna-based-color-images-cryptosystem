@@ -1,8 +1,9 @@
-//! Keyless diffusion steps: inter-channel mixing (step 1) and mix rows (step 2).
+//! Keyless diffusion steps: inter-channel mixing (step 1), mix rows (step 2)
+//! and their reverses.
 
 use numpy::ndarray::{Array2, ArrayView2};
 
-use crate::operator::{op, operate};
+use crate::operator::{op, operate, rev_op};
 
 /// Inter-channel mixing: each new channel mixes in the channels before it.
 ///
@@ -32,6 +33,20 @@ pub fn mix_rows_plane(image: ArrayView2<u8>, iv: &[u8]) -> Array2<u8> {
     out
 }
 
+/// Reverse mix rows (`Decryption.rmixRow`): every pixel is unmixed with its
+/// left neighbour in the *input*, and the first pixel of row i with `iv[i]`.
+pub fn rev_mix_rows_plane(image: ArrayView2<u8>, iv: &[u8]) -> Array2<u8> {
+    let mut out = image.to_owned();
+    for ((mut row, src), &seed) in out.rows_mut().into_iter().zip(image.rows()).zip(iv) {
+        let mut prev = seed;
+        for (pixel, &value) in row.iter_mut().zip(src.iter()) {
+            *pixel = rev_op(value, prev);
+            prev = value;
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -44,6 +59,14 @@ mod tests {
         let first = op(1, 5);
         let second = op(3, 6);
         assert_eq!(out, array![[first, op(2, first)], [second, op(4, second)]]);
+    }
+
+    #[test]
+    fn rev_mix_rows_undoes_mix_rows() {
+        let image = Array2::from_shape_fn((4, 6), |(i, j)| (i * 50 + j * 9) as u8);
+        let iv = [3, 250, 0, 255];
+        let mixed = mix_rows_plane(image.view(), &iv);
+        assert_eq!(rev_mix_rows_plane(mixed.view(), &iv), image);
     }
 
     #[test]

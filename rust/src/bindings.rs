@@ -6,7 +6,7 @@ use pyo3::exceptions::{PyIndexError, PyValueError};
 use pyo3::prelude::*;
 
 use crate::dna;
-use crate::mixing::{inter_mix_planes, mix_rows_plane};
+use crate::mixing::{inter_mix_planes, mix_rows_plane, rev_mix_rows_plane};
 use crate::operator::{operate, operate_rev};
 use crate::spiral::{rev_spiral_mixing_plane, spiral_mixing_plane};
 
@@ -149,4 +149,20 @@ pub fn rev_spiral_mixing<'py>(
 ) -> PyResult<Bound<'py, PyArray2<u8>>> {
     let out = rev_spiral_mixing_plane(channel.as_array()).map_err(PyIndexError::new_err)?;
     Ok(out.into_pyarray(py))
+}
+
+/// Python entry for reverse step 2: rev_mix_rows(channel, iv) -> channel.
+#[pyfunction]
+pub fn rev_mix_rows<'py>(
+    py: Python<'py>,
+    channel: PyReadonlyArray2<'py, u8>,
+    iv: PyReadonlyArray1<'py, u8>,
+) -> PyResult<Bound<'py, PyArray2<u8>>> {
+    let channel = channel.as_array();
+    let iv = iv.as_array();
+    if iv.len() < channel.nrows() {
+        return Err(PyValueError::new_err("iv needs one value per row"));
+    }
+    let iv: Vec<u8> = iv.iter().copied().collect();
+    Ok(rev_mix_rows_plane(channel, &iv).into_pyarray(py))
 }

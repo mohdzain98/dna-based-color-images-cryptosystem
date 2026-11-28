@@ -174,6 +174,16 @@ class TestReverseAgainstBaseline:
         got = [dna_core.rev_spiral_mixing(c) for c in channels(baseline["4_spiral"])]
         assert np.array_equal(np.stack(got), baseline["3_acm"])
 
+    def test_rev_mix_rows(self, baseline: dict) -> None:
+        """rev_mix_rows undoes 2_mixrows to 1_intermix; matches rmixRow."""
+        require("rev_mix_rows")
+        iv = baseline["iv"].astype(np.uint8)
+        mixed = channels(baseline["2_mixrows"])
+        got = [dna_core.rev_mix_rows(c, iv) for c in mixed]
+        assert np.array_equal(np.stack(got), baseline["1_intermix"])
+        d = Decryption(baseline["image"])
+        assert np.array_equal(got[0], d.rmixRow(mixed[0], list(baseline["iv"])))
+
 
 @pytest.mark.parametrize("shape", [(8, 8), (6, 10), (10, 6), (7, 8), (8, 7), (7, 7)])
 def test_rev_spiral_mixing_matches_python_on_any_shape(
