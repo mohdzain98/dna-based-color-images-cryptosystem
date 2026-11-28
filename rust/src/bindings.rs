@@ -10,6 +10,7 @@ use pyo3::prelude::*;
 use crate::acm::{acm_plane, rev_acm_plane};
 use crate::cipher::{self, CipherFn, Keys};
 use crate::dna;
+use crate::keys;
 use crate::mixing::{inter_mix_planes, mix_rows_plane, rev_inter_mix_planes, rev_mix_rows_plane};
 use crate::operator::{operate, operate_rev};
 use crate::spiral::{rev_spiral_mixing_plane, spiral_mixing_plane};
@@ -295,4 +296,33 @@ pub fn decrypt<'py>(
     parallel: bool,
 ) -> PyResult<Bound<'py, PyArray3<u8>>> {
     run_cipher(py, image, iv, rm1, rm3, rm4, dsm, parallel, cipher::decrypt)
+}
+
+type KeyArrays<'py> = (
+    Bound<'py, PyArray1<u8>>,
+    Bound<'py, PyArray2<u8>>,
+    Bound<'py, PyArray2<u8>>,
+    Bound<'py, PyArray2<u8>>,
+    Bound<'py, PyArray1<u8>>,
+);
+
+/// Key setup: derive_keys(key, height, width) -> (iv, rm1, rm3, rm4, dsm),
+/// the same values as Python's build_params, with DSM bases as u8 codes.
+#[pyfunction]
+pub fn derive_keys<'py>(
+    py: Python<'py>,
+    key: &str,
+    height: usize,
+    width: usize,
+) -> PyResult<KeyArrays<'py>> {
+    let p = py
+        .allow_threads(|| keys::derive(key, height, width))
+        .map_err(PyValueError::new_err)?;
+    Ok((
+        p.iv.into_pyarray(py),
+        p.rm1.into_pyarray(py),
+        p.rm3.into_pyarray(py),
+        p.rm4.into_pyarray(py),
+        p.dsm.into_pyarray(py),
+    ))
 }

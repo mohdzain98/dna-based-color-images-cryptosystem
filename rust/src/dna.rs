@@ -7,7 +7,7 @@
 use numpy::ndarray::{Array1, Array2, ArrayView2};
 
 /// ENCODING[two bits][rule - 1] -> base (`Encryption.EncodingRules`).
-const ENCODING: [[u8; 8]; 4] = [
+pub(crate) const ENCODING: [[u8; 8]; 4] = [
     [0, 0, 1, 2, 1, 2, 3, 3],
     [1, 2, 0, 0, 3, 3, 1, 2],
     [2, 1, 3, 3, 0, 0, 2, 1],

@@ -322,3 +322,37 @@ def test_cli_rust_backend_round_trip(tmp_path: Path, image: np.ndarray) -> None:
     key = cipher.with_suffix(".key")
     assert main(["decrypt", str(cipher), "-k", str(key), "-o", str(restored)]) == 0
     assert np.array_equal(cv2.imread(str(restored)), image)
+
+
+@pytest.mark.skipif(not NPZ_FILES, reason="no baseline/*.npz (run `make baseline`)")
+def test_derive_keys_matches_baseline(baseline: dict) -> None:
+    """Rust key setup gives the saved IV, rule maps and DSM for the baseline key."""
+    require("derive_keys")
+    h, w = baseline["image"].shape[:2]
+    got = dna_core.derive_keys("10" * 128, h, w)  # key used by capture_baseline.py
+    for name, value, expected in zip(
+        ("iv", "rm1", "rm3", "rm4", "dsm"), got, rust_keys(baseline), strict=True
+    ):
+        assert np.array_equal(value, expected), name
+
+
+@pytest.mark.parametrize("seed", range(12))
+def test_derive_keys_matches_python_on_random_keys(seed: int) -> None:
+    """Rust key setup equals Python's build_params for random keys and shapes."""
+    require("derive_keys")
+    from src.pipeline import build_params, rust_inputs
+
+    rng = np.random.default_rng(seed)
+    h, w = [(16, 16), (24, 40), (40, 24)][seed % 3]
+    key = "".join(rng.choice(["0", "1"], 256))
+    expected = rust_inputs(build_params(np.zeros((h, w, 3), np.uint8), key))
+    for value, want in zip(dna_core.derive_keys(key, h, w), expected, strict=True):
+        assert np.array_equal(value, want)
+
+
+@pytest.mark.parametrize("key", ["", "1010", "2" * 256])
+def test_derive_keys_rejects_bad_keys(key: str) -> None:
+    """Short or non-binary keys raise ValueError, as in Python."""
+    require("derive_keys")
+    with pytest.raises(ValueError):
+        dna_core.derive_keys(key, 16, 16)
