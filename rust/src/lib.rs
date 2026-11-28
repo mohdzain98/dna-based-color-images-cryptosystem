@@ -35,3 +35,25 @@ fn dna_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(apply_operator, m)?)?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::op;
+
+    #[test]
+    fn op_matches_formula_for_all_inputs() {
+        for a in 0..=255u32 {
+            for b in 0..=255u32 {
+                let expected = ((a + 1) * (b + 1) % 257 - 1) as u8;
+                assert_eq!(op(a as u8, b as u8), expected);
+            }
+        }
+    }
+
+    #[test]
+    fn op_known_values() {
+        assert_eq!(op(0, 0), 0); // 1 * 1 % 257 - 1
+        assert_eq!(op(255, 255), 0); // 256 * 256 = 65536 = 1 mod 257
+        assert_eq!(op(255, 0), 255); // 256 * 1 - 1
+    }
+}
