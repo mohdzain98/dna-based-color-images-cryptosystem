@@ -14,6 +14,26 @@ const ENCODING: [[u8; 8]; 4] = [
     [3, 3, 2, 1, 2, 1, 0, 0],
 ];
 
+/// SUBSTITUTION[rule - 1][dsm base][pixel base] -> base (`srule1..8[dM][base]`).
+const SUBSTITUTION: [[[u8; 4]; 4]; 8] = [
+    [[0, 1, 2, 3], [1, 3, 0, 2], [2, 0, 3, 1], [3, 2, 1, 0]],
+    [[0, 1, 2, 3], [1, 3, 0, 2], [2, 0, 3, 1], [3, 2, 1, 0]],
+    [[2, 0, 3, 1], [0, 1, 2, 3], [3, 2, 1, 0], [1, 3, 0, 2]],
+    [[1, 3, 0, 2], [3, 2, 1, 0], [0, 1, 2, 3], [2, 0, 3, 1]],
+    [[2, 0, 3, 1], [0, 1, 2, 3], [3, 2, 1, 0], [1, 3, 0, 2]],
+    [[1, 3, 0, 2], [3, 2, 1, 0], [0, 1, 2, 3], [2, 0, 3, 1]],
+    [[3, 2, 1, 0], [2, 0, 3, 1], [1, 3, 0, 2], [0, 1, 2, 3]],
+    [[3, 2, 1, 0], [2, 0, 3, 1], [1, 3, 0, 2], [0, 1, 2, 3]],
+];
+
+/// Check that a value is a base code (0 to 3) and return it as an index.
+fn base_index(base: u8) -> Result<usize, String> {
+    match base {
+        0..=3 => Ok(usize::from(base)),
+        _ => Err(format!("base code {base} is not in 0..=3")),
+    }
+}
+
 /// Map a rule-map value (1 to 8) to a table index.
 fn rule_index(rule: u8) -> Result<usize, String> {
     match rule {
@@ -48,6 +68,34 @@ pub fn encode(image: ArrayView2<u8>, rm: ArrayView2<u8>) -> Result<Array2<u8>, S
     Ok(out)
 }
 
+/// Step 6: substitute base k of pixel p using rule `rm[p][k]`, keyed by the
+/// DNA substitution map base `dsm[p * 4 + k]`.
+pub fn substitute(
+    encoded: ArrayView2<u8>,
+    dsm: &[u8],
+    rm: ArrayView2<u8>,
+) -> Result<Array2<u8>, String> {
+    let pixels = encoded.nrows();
+    check_rows("encoded image", encoded, pixels)?;
+    check_rows("rule map", rm, pixels)?;
+    if dsm.len() != pixels * 4 {
+        return Err(format!(
+            "dsm must have {} bases, got {}",
+            pixels * 4,
+            dsm.len()
+        ));
+    }
+    let mut out = Array2::zeros((pixels, 4));
+    for p in 0..pixels {
+        for k in 0..4 {
+            let rule = rule_index(rm[[p, k]])?;
+            let key = base_index(dsm[p * 4 + k])?;
+            out[[p, k]] = SUBSTITUTION[rule][key][base_index(encoded[[p, k]])?];
+        }
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -61,6 +109,27 @@ mod tests {
             array![[1u8, 1, 1, 1]].view(),
         );
         assert_eq!(out.unwrap(), array![[0u8, 1, 2, 3]]);
+    }
+
+    #[test]
+    fn substitute_reads_key_then_base() {
+        // srule3["A"]["C"] is "A": rule 3, key A, base C -> A
+        let out = substitute(
+            array![[1u8, 1, 1, 1]].view(),
+            &[0, 0, 0, 0],
+            array![[3u8, 3, 3, 3]].view(),
+        );
+        assert_eq!(out.unwrap(), array![[0u8, 0, 0, 0]]);
+    }
+
+    #[test]
+    fn substitute_rejects_short_dsm() {
+        let r = substitute(
+            array![[0u8, 0, 0, 0]].view(),
+            &[0, 0],
+            array![[1u8, 1, 1, 1]].view(),
+        );
+        assert!(r.is_err());
     }
 
     #[test]

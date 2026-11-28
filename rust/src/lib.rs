@@ -19,5 +19,6 @@ fn dna_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(bindings::mix_rows, m)?)?;
     m.add_function(wrap_pyfunction!(bindings::spiral_mixing, m)?)?;
     m.add_function(wrap_pyfunction!(bindings::dna_encode, m)?)?;
+    m.add_function(wrap_pyfunction!(bindings::dna_substitute, m)?)?;
     Ok(())
 }

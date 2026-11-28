@@ -89,3 +89,17 @@ pub fn dna_encode<'py>(
     let out = dna::encode(channel.as_array(), rm.as_array()).map_err(PyValueError::new_err)?;
     Ok(out.into_pyarray(py))
 }
+
+/// Python entry for step 6: dna_substitute(encoded, dsm, rm3) -> base codes.
+#[pyfunction]
+pub fn dna_substitute<'py>(
+    py: Python<'py>,
+    encoded: PyReadonlyArray2<'py, u8>,
+    dsm: PyReadonlyArray1<'py, u8>,
+    rm: PyReadonlyArray2<'py, u8>,
+) -> PyResult<Bound<'py, PyArray2<u8>>> {
+    let dsm: Vec<u8> = dsm.as_array().iter().copied().collect();
+    let out =
+        dna::substitute(encoded.as_array(), &dsm, rm.as_array()).map_err(PyValueError::new_err)?;
+    Ok(out.into_pyarray(py))
+}
