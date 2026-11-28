@@ -137,11 +137,11 @@ A NumPy/Numba rewrite (`src/numba_cipher.py`, `--backend numba`) gives the same 
 
 | | Python | NumPy/Numba | Rust, 1 thread | Rust, 3 threads |
 | :--- | ---: | ---: | ---: | ---: |
-| Encrypt | 102.6 s | 373 ms | 151 ms | 65 ms |
-| Decrypt | 81.1 s | 320 ms | 117 ms | 51 ms |
-| Key setup + encrypt | 113.2 s | 416 ms | | 96 ms |
+| Encrypt | 102.6 s | 371 ms | 108 ms | 50 ms |
+| Decrypt | 81.1 s | 317 ms | 84 ms | 41 ms |
+| Key setup + encrypt | 113.2 s | 400 ms | | 58 ms |
 
-Most of the gain over the original code comes from leaving pure Python loops (NumPy/Numba is about 270x faster); Rust adds about 2.5x single-threaded and 6x with one thread per colour channel. The Arnold cat map step runs as one precomputed permutation in both rewrites. Per-step timings for all image sizes are in [docs/RUST_BENCHMARKS.md](docs/RUST_BENCHMARKS.md).
+Most of the gain over the original code comes from leaving pure Python loops (NumPy/Numba is about 270x faster); Rust adds about 3.4x single-threaded and 7x with one thread per colour channel. The Arnold cat map step runs as one precomputed permutation in both rewrites. Per-step timings for all image sizes are in [docs/RUST_BENCHMARKS.md](docs/RUST_BENCHMARKS.md).
 
 ## Contributing
 

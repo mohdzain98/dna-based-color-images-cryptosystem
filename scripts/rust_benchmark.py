@@ -346,8 +346,10 @@ def render(report: dict, python: dict) -> str:
         "- ACM uses the same idea in both rewrites: its k passes of swaps become one "
         "permutation computed once per image size. That algorithm, not the language, "
         "is why ACM is fast in both.\n"
-        "- Rust vs Numba is the language gain: tighter loops, no NumPy temporaries, "
-        "and 3 threads for the full chain.\n"
+        "- Rust vs Numba is mostly the language gain: tighter loops, no NumPy "
+        "temporaries, and 3 threads for the full chain. One algorithmic difference: "
+        "Rust spiral mixing runs in the log domain (3 generates the group mod 257, so "
+        "⊗ becomes a wrapping u8 add), which shortens its serial dependency chain.\n"
         "- Python DNA steps also build lists of strings, which neither rewrite needs.\n"
         "- All times include converting arrays between NumPy and Rust.\n" + wins_note,
         "## Reproduce",

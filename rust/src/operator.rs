@@ -33,6 +33,34 @@ const INV_257: [u32; 257] = {
     table
 };
 
+/// Discrete logs base 3 mod 257: LOG[x] = k with 3^k = x + 1 (mod 257).
+///
+/// 3 generates the multiplicative group mod 257, so x -> LOG[x] maps the 256
+/// pixel values one-to-one onto 0..=255 and turns ⊗ into wrapping u8 addition:
+/// op(a, b) = EXP[LOG[a] + LOG[b]] and rev_op(c, b) = EXP[LOG[c] - LOG[b]].
+pub const LOG: [u8; 256] = {
+    let mut log = [0u8; 256];
+    let (mut k, mut power) = (0usize, 1u32);
+    while k < 256 {
+        log[(power - 1) as usize] = k as u8;
+        power = power * 3 % 257;
+        k += 1;
+    }
+    log
+};
+
+/// Inverse of LOG: EXP[k] = 3^k - 1 (mod 257).
+pub const EXP: [u8; 256] = {
+    let mut exp = [0u8; 256];
+    let (mut k, mut power) = (0usize, 1u32);
+    while k < 256 {
+        exp[k] = (power - 1) as u8;
+        power = power * 3 % 257;
+        k += 1;
+    }
+    exp
+};
+
 /// Inverse of `op` in its first argument: rev_op(op(a, b), b) == a.
 ///
 /// Matches `Decryption.reverseNovelOperator`: ((c + 1) * inv(b + 1) % 257) - 1.
@@ -72,6 +100,19 @@ mod tests {
         for a in 0..=255u8 {
             for b in 0..=255u8 {
                 assert_eq!(rev_op(op(a, b), b), a);
+            }
+        }
+    }
+
+    #[test]
+    fn log_domain_addition_equals_the_operators() {
+        use super::{EXP, LOG};
+        for a in 0..=255u8 {
+            assert_eq!(EXP[usize::from(LOG[usize::from(a)])], a);
+            for b in 0..=255u8 {
+                let (la, lb) = (LOG[usize::from(a)], LOG[usize::from(b)]);
+                assert_eq!(EXP[usize::from(la.wrapping_add(lb))], op(a, b));
+                assert_eq!(EXP[usize::from(la.wrapping_sub(lb))], rev_op(a, b));
             }
         }
     }
