@@ -80,3 +80,19 @@ class TestAgainstBaseline:
         require("spiral_mixing")
         got = [dna_core.spiral_mixing(c) for c in channels(baseline["3_acm"])]
         assert np.array_equal(np.stack(got), baseline["4_spiral"])
+
+
+@pytest.mark.parametrize("shape", [(8, 8), (6, 10), (10, 6), (7, 8), (8, 7), (7, 7)])
+def test_spiral_mixing_matches_python_on_any_shape(
+    image: np.ndarray, shape: tuple[int, int]
+) -> None:
+    """Rust spiral mixing equals Python's, including where Python raises IndexError."""
+    require("spiral_mixing")
+    mat = np.random.default_rng(sum(shape)).integers(0, 256, shape, dtype=np.uint8)
+    try:
+        expected = Encryption(image).SpiralMixing(mat)
+    except IndexError:
+        with pytest.raises(IndexError):
+            dna_core.spiral_mixing(mat)
+        return
+    assert np.array_equal(dna_core.spiral_mixing(mat), expected)
