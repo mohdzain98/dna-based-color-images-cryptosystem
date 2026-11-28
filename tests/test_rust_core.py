@@ -106,6 +106,18 @@ class TestAgainstBaseline:
         got = [dna_core.dna_substitute(e, dsm, rm3) for e in encoded]
         assert np.array_equal(np.stack(got), codes(baseline["6_substitution"]))
 
+    def test_dna_decode(self, baseline: dict) -> None:
+        """dna_decode(bases, rm4) matches 7_decoding and rebuilds the cipher."""
+        require("dna_decode")
+        rm4 = rule_map(baseline["rm4"])
+        got = np.stack(
+            [dna_core.dna_decode(s, rm4) for s in codes(baseline["6_substitution"])]
+        )
+        assert np.array_equal(got, baseline["7_decoding"])
+        h, w = baseline["image"].shape[:2]
+        r, g, b = got.reshape(3, h, w)
+        assert np.array_equal(np.dstack([b, g, r]), baseline["cipher"])
+
 
 @pytest.mark.parametrize("shape", [(8, 8), (6, 10), (10, 6), (7, 8), (8, 7), (7, 7)])
 def test_spiral_mixing_matches_python_on_any_shape(

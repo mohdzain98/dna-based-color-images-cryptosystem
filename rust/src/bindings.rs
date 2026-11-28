@@ -1,7 +1,7 @@
 //! Python-facing functions: convert NumPy arrays, validate shapes, map errors.
 
 use numpy::ndarray::ArrayView2;
-use numpy::{IntoPyArray, PyArray2, PyReadonlyArray1, PyReadonlyArray2};
+use numpy::{IntoPyArray, PyArray1, PyArray2, PyReadonlyArray1, PyReadonlyArray2};
 use pyo3::exceptions::{PyIndexError, PyValueError};
 use pyo3::prelude::*;
 
@@ -101,5 +101,16 @@ pub fn dna_substitute<'py>(
     let dsm: Vec<u8> = dsm.as_array().iter().copied().collect();
     let out =
         dna::substitute(encoded.as_array(), &dsm, rm.as_array()).map_err(PyValueError::new_err)?;
+    Ok(out.into_pyarray(py))
+}
+
+/// Python entry for step 7: dna_decode(bases, rm4) -> one byte per pixel.
+#[pyfunction]
+pub fn dna_decode<'py>(
+    py: Python<'py>,
+    bases: PyReadonlyArray2<'py, u8>,
+    rm: PyReadonlyArray2<'py, u8>,
+) -> PyResult<Bound<'py, PyArray1<u8>>> {
+    let out = dna::decode(bases.as_array(), rm.as_array()).map_err(PyValueError::new_err)?;
     Ok(out.into_pyarray(py))
 }

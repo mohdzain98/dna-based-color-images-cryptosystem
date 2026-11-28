@@ -4,7 +4,7 @@
 //! maps as 1 to 8, as in Python. Tables are generated from the Python class
 //! attributes (`EncodingRules`, `srule1..8`, `rule1..8`).
 
-use numpy::ndarray::{Array2, ArrayView2};
+use numpy::ndarray::{Array1, Array2, ArrayView2};
 
 /// ENCODING[two bits][rule - 1] -> base (`Encryption.EncodingRules`).
 const ENCODING: [[u8; 8]; 4] = [
@@ -24,6 +24,18 @@ const SUBSTITUTION: [[[u8; 4]; 4]; 8] = [
     [[1, 3, 0, 2], [3, 2, 1, 0], [0, 1, 2, 3], [2, 0, 3, 1]],
     [[3, 2, 1, 0], [2, 0, 3, 1], [1, 3, 0, 2], [0, 1, 2, 3]],
     [[3, 2, 1, 0], [2, 0, 3, 1], [1, 3, 0, 2], [0, 1, 2, 3]],
+];
+
+/// DECODING[rule - 1][base] -> two bits (`rule1..8` dictionaries).
+const DECODING: [[u8; 4]; 8] = [
+    [0, 1, 2, 3],
+    [0, 2, 1, 3],
+    [1, 0, 3, 2],
+    [1, 3, 0, 2],
+    [2, 0, 3, 1],
+    [2, 3, 0, 1],
+    [3, 1, 2, 0],
+    [3, 2, 1, 0],
 ];
 
 /// Check that a value is a base code (0 to 3) and return it as an index.
@@ -96,6 +108,24 @@ pub fn substitute(
     Ok(out)
 }
 
+/// Step 7: turn each pixel's 4 bases back into a byte, high bits first,
+/// decoding base k with rule `rm[p][k]`. Returns one value per pixel.
+pub fn decode(bases: ArrayView2<u8>, rm: ArrayView2<u8>) -> Result<Array1<u8>, String> {
+    let pixels = bases.nrows();
+    check_rows("bases", bases, pixels)?;
+    check_rows("rule map", rm, pixels)?;
+    let mut out = Array1::zeros(pixels);
+    for p in 0..pixels {
+        let mut value = 0u8;
+        for k in 0..4 {
+            let bits = DECODING[rule_index(rm[[p, k]])?][base_index(bases[[p, k]])?];
+            value = (value << 2) | bits;
+        }
+        out[p] = value;
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -130,6 +160,17 @@ mod tests {
             array![[1u8, 1, 1, 1]].view(),
         );
         assert!(r.is_err());
+    }
+
+    #[test]
+    fn decode_inverts_encode_with_the_same_rules() {
+        let image = array![[0u8, 27, 128, 255]];
+        let rm = array![[1u8, 2, 3, 4], [5, 6, 7, 8], [8, 1, 2, 3], [4, 5, 6, 7]];
+        let bases = encode(image.view(), rm.view()).unwrap();
+        assert_eq!(
+            decode(bases.view(), rm.view()).unwrap(),
+            array![0u8, 27, 128, 255]
+        );
     }
 
     #[test]
