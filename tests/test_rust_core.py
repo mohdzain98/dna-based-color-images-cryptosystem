@@ -298,3 +298,27 @@ def test_rust_encrypt_rejects_wrong_channel_count() -> None:
         dna_core.encrypt(
             image, np.zeros(16, np.uint8), rm, rm, rm, np.zeros(1024, np.uint8)
         )
+
+
+def test_pipeline_rust_backend_matches_python(image: np.ndarray) -> None:
+    """encrypt_image/decrypt_image give identical results on both backends."""
+    require("encrypt")
+    from src.pipeline import decrypt_image, encrypt_image
+    from tests.conftest import KEY
+
+    cipher = encrypt_image(image, KEY, backend="rust")
+    assert np.array_equal(cipher, encrypt_image(image, KEY))
+    assert np.array_equal(decrypt_image(cipher, KEY, backend="rust"), image)
+
+
+def test_cli_rust_backend_round_trip(tmp_path: Path, image: np.ndarray) -> None:
+    """The CLI encrypts with --backend rust and decrypts with Python."""
+    require("encrypt")
+    from src.__main__ import main
+
+    src, cipher, restored = (tmp_path / n for n in ("p.png", "c.png", "r.png"))
+    cv2.imwrite(str(src), image)
+    assert main(["encrypt", str(src), "-o", str(cipher), "-b", "rust"]) == 0
+    key = cipher.with_suffix(".key")
+    assert main(["decrypt", str(cipher), "-k", str(key), "-o", str(restored)]) == 0
+    assert np.array_equal(cv2.imread(str(restored)), image)

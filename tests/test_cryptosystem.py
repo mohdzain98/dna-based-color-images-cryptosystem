@@ -36,3 +36,9 @@ def test_invalid_key_rejected(image: np.ndarray, bad_key: str) -> None:
     """Short or non-binary keys raise ValueError."""
     with pytest.raises(ValueError):
         encrypt_image(image, bad_key)
+
+
+def test_unknown_backend_rejected(image: np.ndarray) -> None:
+    """Only 'python' and 'rust' are accepted backends."""
+    with pytest.raises(ValueError):
+        encrypt_image(image, KEY, backend="java")

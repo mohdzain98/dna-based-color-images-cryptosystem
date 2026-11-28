@@ -1,7 +1,8 @@
 """Command line interface: python -m src encrypt|decrypt IMAGE.
 
 Encrypt writes the cipher image and a key file (generated unless --key-file
-is given); decrypt needs the same key file. Runs headless (Agg backend).
+is given); decrypt needs the same key file. --backend rust uses the Rust
+extension. Runs headless (Agg backend).
 """
 
 import argparse
@@ -27,6 +28,10 @@ def build_parser() -> argparse.ArgumentParser:
         cmd.add_argument("image", type=Path, help="input image path")
         cmd.add_argument("-o", "--output", type=Path, help="output image path")
         cmd.add_argument("-k", "--key-file", type=Path, help="binary key text file")
+        cmd.add_argument(
+            "-b", "--backend", choices=("python", "rust"), default="python",
+            help="cipher implementation (rust needs `make rust-build`)",
+        )  # fmt: skip
     return parser
 
 
@@ -53,7 +58,12 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     run = encrypt_image if args.command == "encrypt" else decrypt_image
-    cv2.imwrite(str(output), run(image, key))
+    try:
+        result = run(image, key, backend=args.backend)
+    except ImportError as err:
+        logger.error("%s", err)
+        return 1
+    cv2.imwrite(str(output), result)
     logger.info("Saved %s", output)
     return 0
 

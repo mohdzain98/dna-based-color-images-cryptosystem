@@ -1,12 +1,15 @@
 """High-level encrypt/decrypt entry points built on the cipher classes.
 
 Derives the IV, rule maps and substitution map from a binary key, then runs
-the full encryption or decryption algorithm. Shared by the CLI, tests and
-notebooks so the key schedule lives in one place.
+the full encryption or decryption algorithm in Python or in the Rust
+`dna_core` extension. Shared by the CLI, tests and notebooks so the key
+schedule lives in one place.
 """
 
 import secrets
 from dataclasses import dataclass
+from types import ModuleType
+from typing import Literal
 
 import numpy as np
 from numpy.typing import NDArray
@@ -16,6 +19,9 @@ from src.cryptosystem import Cryptosystem, Decryption, Encryption
 KEY_BITS = 256
 MIN_KEY_BITS = 240  # generateInitials reads the first 240 bits
 MAP_COUNT = 6
+BASE_CODES = {"A": 0, "C": 1, "G": 2, "T": 3}  # Rust's u8 encoding of DNA bases
+
+Backend = Literal["python", "rust"]
 
 
 @dataclass
@@ -58,13 +64,51 @@ def build_params(image: NDArray[np.uint8], key: str) -> CipherParams:
     )
 
 
-def encrypt_image(image: NDArray[np.uint8], key: str) -> NDArray[np.uint8]:
-    """Encrypt a BGR image with the binary `key`."""
+def load_rust() -> ModuleType:
+    """Import the Rust extension, with a build hint if it is missing."""
+    try:
+        import dna_core
+    except ImportError as err:
+        raise ImportError("Rust backend not built; run `make rust-build`.") from err
+    return dna_core
+
+
+def rust_inputs(p: CipherParams) -> tuple[NDArray[np.uint8], ...]:
+    """Convert CipherParams to the arrays dna_core.encrypt / decrypt take.
+
+    IV values are already clamped to 255; DSM bases become u8 codes.
+    """
+    rule_maps = (np.asarray(rm, dtype=np.uint8) for rm in (p.rm1, p.rm3, p.rm4))
+    dsm = np.fromiter((BASE_CODES[base] for base in p.dsm), dtype=np.uint8)
+    return (np.asarray(p.IV, dtype=np.uint8), *rule_maps, dsm)
+
+
+def check_backend(backend: str) -> None:
+    """Raise ValueError for an unknown backend name."""
+    if backend not in ("python", "rust"):
+        raise ValueError(f"Unknown backend {backend!r}; use 'python' or 'rust'.")
+
+
+def encrypt_image(
+    image: NDArray[np.uint8], key: str, backend: Backend = "python"
+) -> NDArray[np.uint8]:
+    """Encrypt a BGR image with the binary `key`.
+
+    Both backends give identical ciphers; key setup always runs in Python.
+    """
+    check_backend(backend)
     p = build_params(image, key)
+    if backend == "rust":
+        return load_rust().encrypt(np.ascontiguousarray(image), *rust_inputs(p))
     return Encryption(image).applyEncryption(image, p.IV, p.rm1, p.rm3, p.rm4, p.dsm)
 
 
-def decrypt_image(cipher: NDArray[np.uint8], key: str) -> NDArray[np.uint8]:
+def decrypt_image(
+    cipher: NDArray[np.uint8], key: str, backend: Backend = "python"
+) -> NDArray[np.uint8]:
     """Decrypt a BGR cipher image with the binary `key` used to encrypt it."""
+    check_backend(backend)
     p = build_params(cipher, key)
+    if backend == "rust":
+        return load_rust().decrypt(np.ascontiguousarray(cipher), *rust_inputs(p))
     return Decryption(cipher).applyDecryption(cipher, p.IV, p.rm1, p.rm3, p.rm4, p.dsm)
