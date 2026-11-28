@@ -2,7 +2,7 @@
 
 Feeds each step the saved Python input from baseline/*.npz, checks the output
 matches the saved Python output, and records median times for the NumPy/Numba
-module (`src/numba_cipher.py`) and the Rust extension (`dna_core`). Python
+module (`dbcic/numba_cipher.py`) and the Rust extension (`dna_core`). Python
 times come from baseline/timings.json. Writes baseline/rust_timings.json and
 docs/RUST_BENCHMARKS.md. Run after `make rust-build`.
 """
@@ -21,9 +21,9 @@ import dna_core
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))  # repo root for `src`
+sys.path.insert(0, str(ROOT))  # repo root for `dbcic`
 
-import src.numba_cipher as nc  # noqa: E402
+import dbcic.numba_cipher as nc  # noqa: E402
 
 BASES = np.array(list("ACGT"))
 BASELINE_KEY = "10" * 128  # fixed key used by capture_baseline.py
@@ -302,7 +302,7 @@ def render(report: dict, python: dict) -> str:
         "# Benchmarks: Python, NumPy/Numba and Rust",
         "Three implementations of the same cipher, timed on the same inputs: the "
         "original Python code (the [baseline](../baseline/README.md)), a NumPy/Numba "
-        "rewrite (`src/numba_cipher.py`) and the Rust extension (`rust/`, `dna_core`). "
+        "rewrite (`dbcic/numba_cipher.py`) and the Rust extension (`rust/`, `dna_core`). "
         "Every NumPy/Numba and Rust result is checked against the saved Python output.",
         f"All outputs match the Python baseline byte for byte: **{'yes' if all_match else 'no'}**.",
         "## Environment",

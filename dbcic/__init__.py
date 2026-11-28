@@ -5,6 +5,6 @@ Importing the package configures logging once so notebooks and scripts get
 consistent console output.
 """
 
-from src.logger import AppLogger
+from dbcic.logger import AppLogger
 
 AppLogger.init()

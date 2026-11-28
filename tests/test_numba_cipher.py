@@ -5,9 +5,9 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-import src.numba_cipher as nc
-from src.cryptosystem import Decryption, Encryption
-from src.pipeline import build_params, decrypt_image, encrypt_image, rust_inputs
+import dbcic.numba_cipher as nc
+from dbcic.cryptosystem import Decryption, Encryption
+from dbcic.pipeline import build_params, decrypt_image, encrypt_image, rust_inputs
 from tests.conftest import KEY
 
 BASELINE = Path(__file__).resolve().parents[1] / "baseline"

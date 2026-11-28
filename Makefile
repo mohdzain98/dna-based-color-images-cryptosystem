@@ -5,7 +5,7 @@ RUNS ?= 5
 IMAGE ?= images/fruits.jpg
 IMAGES ?=
 
-.PHONY: help setup install test lint format precommit stats loc baseline encrypt rust-build rust-bench rust-test clean
+.PHONY: help setup install package test lint format precommit stats loc baseline encrypt rust-build rust-bench rust-test clean
 
 help:  ## list targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "} {printf "  %-12s %s\n", $$1, $$2}'
@@ -22,11 +22,11 @@ test:  ## run pytest
 
 lint:  ## ruff and black check
 	$(PYTHON) -m ruff check .
-	$(PYTHON) -m black --check src tests scripts
+	$(PYTHON) -m black --check dbcic tests scripts
 
 format:  ## ruff fix and black format
 	$(PYTHON) -m ruff check --fix .
-	$(PYTHON) -m black src tests scripts
+	$(PYTHON) -m black dbcic tests scripts
 
 precommit:  ## run all pre-commit hooks on all files
 	$(PYTHON) -m pre_commit run --all-files
@@ -45,7 +45,12 @@ baseline:  ## capture Python step outputs and timings into baseline/ (IMAGES=...
 	$(PYTHON) scripts/baseline_report.py --out baseline
 
 encrypt:  ## encrypt IMAGE with the CLI (writes cipher and .key next to it)
-	$(PYTHON) -m src encrypt $(IMAGE)
+	$(PYTHON) -m dbcic encrypt $(IMAGE)
+
+package:  ## install dbcic into .venv (editable) with the Rust core; adds the dbcic command
+	$(PYTHON) -m pip install -r requirements.txt maturin
+	$(PYTHON) -m pip install -e .
+	VIRTUAL_ENV=$(abspath .venv) $(abspath .venv)/bin/maturin develop --release -m rust/Cargo.toml
 
 rust-build:  ## build the dna_core extension into the venv (release)
 	cd rust && VIRTUAL_ENV=$(abspath .venv) $(abspath .venv)/bin/maturin develop --release

@@ -1,6 +1,6 @@
 # Benchmarks: Python, NumPy/Numba and Rust
 
-Three implementations of the same cipher, timed on the same inputs: the original Python code (the [baseline](../baseline/README.md)), a NumPy/Numba rewrite (`src/numba_cipher.py`) and the Rust extension (`rust/`, `dna_core`). Every NumPy/Numba and Rust result is checked against the saved Python output.
+Three implementations of the same cipher, timed on the same inputs: the original Python code (the [baseline](../baseline/README.md)), a NumPy/Numba rewrite (`dbcic/numba_cipher.py`) and the Rust extension (`rust/`, `dna_core`). Every NumPy/Numba and Rust result is checked against the saved Python output.
 
 All outputs match the Python baseline byte for byte: **yes**.
 

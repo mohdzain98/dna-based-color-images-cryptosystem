@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from src.pipeline import decrypt_image, encrypt_image
+from dbcic.pipeline import decrypt_image, encrypt_image
 from tests.conftest import KEY
 
 

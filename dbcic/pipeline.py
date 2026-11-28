@@ -2,8 +2,8 @@
 
 Derives the IV, rule maps and substitution map from a binary key, then runs
 the full encryption or decryption algorithm in pure Python, NumPy/Numba
-(`numba_cipher`) or the Rust `dna_core` extension. Shared by the CLI, tests and notebooks so the key
-schedule lives in one place.
+(`numba_cipher`) or the Rust `dna_core` extension. Shared by the CLI, tests
+and notebooks so the key schedule lives in one place.
 """
 
 import secrets
@@ -14,7 +14,7 @@ from typing import Literal
 import numpy as np
 from numpy.typing import NDArray
 
-from src.cryptosystem import Cryptosystem, Decryption, Encryption
+from dbcic.cryptosystem import Cryptosystem, Decryption, Encryption
 
 KEY_BITS = 256
 MIN_KEY_BITS = 240  # generateInitials reads the first 240 bits
@@ -96,10 +96,29 @@ def numba_run(
     direction: Literal["encrypt", "decrypt"], image: NDArray[np.uint8], key: str
 ) -> NDArray[np.uint8]:
     """Run key setup and the cipher with the NumPy/Numba implementation."""
-    from src import numba_cipher
+    from dbcic import numba_cipher
 
     keys = numba_cipher.derive_keys(key, image.shape[0], image.shape[1])
     return getattr(numba_cipher, direction)(image, *keys)
+
+
+MIN_SIDE = 6  # ACM needs a prime below side / 2
+
+
+def check_image(image: NDArray[np.uint8]) -> None:
+    """Raise ValueError unless `image` is a square, even-sized BGR image.
+
+    Only these shapes round-trip in the original algorithm: non-square
+    images break inter-mixing and ACM, odd sides break spiral mixing.
+    """
+    if image.ndim != 3 or image.shape[2] != 3:
+        raise ValueError(f"Expected a colour (BGR) image, got shape {image.shape}.")
+    h, w = image.shape[:2]
+    if h != w or h % 2 or h < MIN_SIDE:
+        raise ValueError(
+            f"Unsupported image size {h}x{w}: the cipher needs a square image "
+            f"with an even side of at least {MIN_SIDE} pixels (e.g. 256x256)."
+        )
 
 
 def check_backend(backend: str) -> None:
@@ -114,9 +133,10 @@ def encrypt_image(
     """Encrypt a BGR image with the binary `key`.
 
     All backends give identical ciphers; numba and rust also run key setup
-    in their own implementation.
+    in their own implementation. Raises ValueError for unsupported shapes.
     """
     check_backend(backend)
+    check_image(image)
     if backend == "rust":
         return rust_run("encrypt", image, key)
     if backend == "numba":
@@ -130,6 +150,7 @@ def decrypt_image(
 ) -> NDArray[np.uint8]:
     """Decrypt a BGR cipher image with the binary `key` used to encrypt it."""
     check_backend(backend)
+    check_image(cipher)
     if backend == "rust":
         return rust_run("decrypt", cipher, key)
     if backend == "numba":

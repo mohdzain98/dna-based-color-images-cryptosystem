@@ -6,7 +6,7 @@ import numpy as np
 from numba import njit
 from scipy.stats import chisquare
 
-from src.logger import AppLogger
+from dbcic.logger import AppLogger
 
 logger = AppLogger.get_logger(__name__)
 

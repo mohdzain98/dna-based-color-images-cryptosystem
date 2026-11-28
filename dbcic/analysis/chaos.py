@@ -12,7 +12,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from numpy.typing import NDArray
 
-from src.logger import AppLogger
+from dbcic.logger import AppLogger
 
 logger = AppLogger.get_logger(__name__)
 

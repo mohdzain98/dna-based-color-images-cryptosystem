@@ -12,7 +12,7 @@ import numpy as np
 from numba import njit
 from numpy.typing import NDArray
 
-from src.cryptosystem import Decryption, Encryption
+from dbcic.cryptosystem import Decryption, Encryption
 
 U8 = NDArray[np.uint8]
 BASES = "ACGT"

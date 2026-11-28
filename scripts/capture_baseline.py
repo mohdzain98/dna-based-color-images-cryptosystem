@@ -19,8 +19,8 @@ matplotlib.use("Agg")
 import cv2
 import numpy as np
 
-from src.cryptosystem import Encryption
-from src.pipeline import build_params, decrypt_image, encrypt_image
+from dbcic.cryptosystem import Encryption
+from dbcic.pipeline import build_params, decrypt_image, encrypt_image
 
 KEY = "10" * 128  # fixed test key, never use for real data
 

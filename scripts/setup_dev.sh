@@ -53,6 +53,6 @@ Setup done. $RUST_NOTE
 Next:
   $ACTIVATE   # optional: use the environment in your shell
   make test    # run the test suite
-  python -m src encrypt images/fruits.jpg   # try the CLI
+  make package  # optional: install the dbcic command (then: dbcic encrypt images/fruits.jpg)
 Run 'make help' to see every command.
 MSG

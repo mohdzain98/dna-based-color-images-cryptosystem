@@ -11,7 +11,7 @@ import cv2
 import numpy as np
 import pytest
 
-from src.cryptosystem import Decryption, Encryption
+from dbcic.cryptosystem import Decryption, Encryption
 
 dna_core = pytest.importorskip("dna_core", reason="run `make rust-build` first")
 
@@ -303,7 +303,7 @@ def test_rust_encrypt_rejects_wrong_channel_count() -> None:
 def test_pipeline_rust_backend_matches_python(image: np.ndarray) -> None:
     """encrypt_image/decrypt_image give identical results on both backends."""
     require("encrypt")
-    from src.pipeline import decrypt_image, encrypt_image
+    from dbcic.pipeline import decrypt_image, encrypt_image
     from tests.conftest import KEY
 
     cipher = encrypt_image(image, KEY, backend="rust")
@@ -314,13 +314,14 @@ def test_pipeline_rust_backend_matches_python(image: np.ndarray) -> None:
 def test_cli_rust_backend_round_trip(tmp_path: Path, image: np.ndarray) -> None:
     """The CLI encrypts with --backend rust and decrypts with Python."""
     require("encrypt")
-    from src.__main__ import main
+    from dbcic.__main__ import main
 
     src, cipher, restored = (tmp_path / n for n in ("p.png", "c.png", "r.png"))
     cv2.imwrite(str(src), image)
     assert main(["encrypt", str(src), "-o", str(cipher), "-b", "rust"]) == 0
     key = cipher.with_suffix(".key")
-    assert main(["decrypt", str(cipher), "-k", str(key), "-o", str(restored)]) == 0
+    args = ["decrypt", str(cipher), "-k", str(key), "-o", str(restored)]
+    assert main([*args, "-b", "python"]) == 0
     assert np.array_equal(cv2.imread(str(restored)), image)
 
 
@@ -340,7 +341,7 @@ def test_derive_keys_matches_baseline(baseline: dict) -> None:
 def test_derive_keys_matches_python_on_random_keys(seed: int) -> None:
     """Rust key setup equals Python's build_params for random keys and shapes."""
     require("derive_keys")
-    from src.pipeline import build_params, rust_inputs
+    from dbcic.pipeline import build_params, rust_inputs
 
     rng = np.random.default_rng(seed)
     h, w = [(16, 16), (24, 40), (40, 24)][seed % 3]

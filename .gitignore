@@ -12,3 +12,4 @@ logs/
 
 rust/target/
 baseline/*.npz
+dbcic.egg-info

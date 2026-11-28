@@ -3,11 +3,11 @@
 import numpy as np
 import pytest
 
-from src.analysis.chaos import compute_distribution, twoDMCCM
-from src.analysis.differential import npcr, uaci
-from src.analysis.metrics import experimentalAnalysis
-from src.analysis.nist import array_to_binary
-from src.analysis.performance import calculate_et_and_cpb
+from dbcic.analysis.chaos import compute_distribution, twoDMCCM
+from dbcic.analysis.differential import npcr, uaci
+from dbcic.analysis.metrics import experimentalAnalysis
+from dbcic.analysis.nist import array_to_binary
+from dbcic.analysis.performance import calculate_et_and_cpb
 
 
 @pytest.fixture

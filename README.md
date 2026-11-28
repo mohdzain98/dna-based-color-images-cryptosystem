@@ -57,18 +57,40 @@ Reverse of Encryption procedure.
 
    This creates `.venv`, installs the requirements and the pre-commit hook, and builds the Rust extension when Rust is installed. Run `make help` to see every command.
 
-2. Running the cryptosystem
-   - Notebooks: open `notebooks/cryptosystem.ipynb`, select an image from `images/` and run all cells. Results are saved under `outputs/`.
-   - Command line:
+2. Install the `dbcic` package and command (local only, not on PyPI):
+
+   ```bash
+   make package   # pip install -e . plus the Rust core (maturin develop --release)
+   ```
+
+   Without Rust, use `pip install -e .` instead and the `python` or `numba` backend.
+
+3. Running the cryptosystem
+   - Command line (activate `.venv` first, or call `.venv/bin/dbcic`):
 
      ```bash
-     python -m src encrypt images/fruits.jpg -o outputs/fruits_cipher.png   # writes outputs/fruits_cipher.key
-     python -m src decrypt outputs/fruits_cipher.png -k outputs/fruits_cipher.key -o fruits_decrypted.png
+     dbcic --help                                                     # all commands, backends and examples
+
+     dbcic encrypt images/fruits.jpg  -o outputs/fruits_cipher.png   # writes outputs/fruits_cipher.key
+     dbcic decrypt outputs/fruits_cipher.png  -k outputs/fruits_cipher.key  -o fruits_decrypted.png
+
+     dbcic encrypt images/fruits.jpg  --backend numba                # NumPy/Numba, no Rust needed
+     dbcic encrypt images/fruits.jpg  --backend rust                 # Rust core, fastest
      ```
 
-     Add `--backend numba` or `--backend rust` to either command for the faster implementations.
+     | Backend                | Flag              | Needs                               |
+     | :--------------------- | :---------------- | :---------------------------------- |
+     | Python (original code) | none, the default | nothing extra                       |
+     | NumPy/Numba            | `--backend numba` | nothing extra                       |
+     | Rust                   | `--backend rust`  | `make package` or `make rust-build` |
 
-3. Running the tests
+     With `-k my.key`, encrypt uses that key file, or creates it with a new random key if it does not exist yet; keep it, decrypt needs it. Save ciphers as `.png` (lossless); lossy formats such as `.jpg` are rejected because the cipher could not be decrypted. Problems are reported as a short message with a hint, not a traceback.
+
+     All backends give byte-identical ciphers and decrypt each other's. A progress bar shows each cipher step as it runs (`--no-progress` hides it, `-v` shows the internal log messages). Images must be square with an even side (e.g. 256x256, 512x512); other shapes are rejected with an error. Without the installed command, use `python -m dbcic` instead of `dbcic`.
+   - Python: `from dbcic.pipeline import encrypt_image, decrypt_image` (backends `"rust"`, `"python"` and `"numba"`).
+   - Notebooks: open `notebooks/cryptosystem.ipynb`, select an image from `images/` and run all cells. Results are saved under `outputs/`.
+
+4. Running the tests
 
    ```bash
    make test
@@ -77,10 +99,12 @@ Reverse of Encryption procedure.
 ## Project Structure
 
 ```
-├── src/
+├── dbcic/                     # the Python package (installable with `make package`)
 │   ├── cryptosystem.py        # Cryptosystem, Encryption, Decryption
 │   ├── pipeline.py            # key -> parameters, encrypt_image / decrypt_image
-│   ├── __main__.py            # CLI (python -m src)
+│   ├── __main__.py            # CLI (`dbcic` command)
+│   ├── numba_cipher.py        # NumPy/Numba version of the cipher
+│   ├── stages.py              # the cipher as named steps, for the progress bar
 │   ├── logger.py              # shared logging (DNA_DEBUG, DNA_PRINT_ENABLED)
 │   └── analysis/
 │       ├── metrics.py         # histogram, entropy, chi-square, correlation, PSNR
@@ -109,16 +133,17 @@ make rust-build   # build dna_core into .venv (release)
 make rust-test    # Rust unit tests
 make rust-bench   # timings vs the Python baseline
 
-python -m src encrypt images/fruits.jpg --backend rust   # or --backend numba; same cipher
+dbcic encrypt images/fruits.jpg  --backend rust    # Rust core
+dbcic encrypt images/fruits.jpg  --backend numba   # NumPy/Numba, same cipher
 ```
 
-A NumPy/Numba rewrite (`src/numba_cipher.py`, `--backend numba`) gives the same outputs and is the fair comparison for Rust. Full chain, 1024x1024 image, Apple M1:
+A NumPy/Numba rewrite (`dbcic/numba_cipher.py`, `--backend numba`) gives the same outputs and is the fair comparison for Rust. Full chain, 1024x1024 image, Apple M1:
 
-|                     |  Python | NumPy/Numba | Rust, 1 thread | Rust, 3 threads |
-| :------------------ | ------: | ----------: | -------------: | --------------: |
-| Encrypt             | 102.6 s |      371 ms |         108 ms |           50 ms |
-| Decrypt             |  81.1 s |      317 ms |          84 ms |           41 ms |
-| Key setup + encrypt | 113.2 s |      400 ms |                |           58 ms |
+|                     |  Python | NumPy/Numba | Rust, 1 thread | Rust, 3 threads | Rust vs Python |
+| :------------------ | ------: | ----------: | -------------: | --------------: | -------------: |
+| Encrypt             | 102.6 s |      371 ms |         108 ms |           50 ms |         2,036x |
+| Decrypt             |  81.1 s |      317 ms |          84 ms |           41 ms |         1,991x |
+| Key setup + encrypt | 113.2 s |      400 ms |                |           58 ms |         1,958x |
 
 Most of the gain over the original code comes from leaving pure Python loops (NumPy/Numba is about 270x faster); Rust adds about 3.4x single-threaded and 7x with one thread per colour channel. The Arnold cat map step runs as one precomputed permutation in both rewrites. Per-step timings for all image sizes are in [docs/RUST_BENCHMARKS.md](docs/RUST_BENCHMARKS.md).
 
@@ -137,3 +162,5 @@ Test images belong to their respective owners.
 Bhaya, C., Zain, M. & Singh, A. K. A DNA-based color image cryptosystem
 using chaotic maps, spiral mixing and non-linear binary operator.
 Sci Rep 15, 33813 (2025). https://doi.org/10.1038/s41598-025-04021-4
+
+> <sub>**Why Rust:** the cipher's per-pixel loops are slow in Python; the Rust core runs the same algorithm with byte-identical output, encrypting a 1024x1024 image in 50 ms instead of 102.6 s, about 3.4x faster than a NumPy/Numba version on one thread. Details: [docs/RUST_BENCHMARKS.md](docs/RUST_BENCHMARKS.md).</sub>

@@ -11,9 +11,9 @@ import platform
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # repo root for `src`
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # repo root for `dbcic`
 
-from src.analysis.performance import calculate_et_and_cpb  # noqa: E402
+from dbcic.analysis.performance import calculate_et_and_cpb  # noqa: E402
 
 STEPS = [
     ("intermix", "1. Inter-channel mixing"),
