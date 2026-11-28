@@ -1,0 +1,82 @@
+"""Checks the Rust `dna_core` extension against Python and the saved baseline.
+
+Each ported step is fed the saved Python output of the previous step, so a
+mismatch points at one function. Tests skip until `make rust-build` has run,
+the function exists, or the local baseline/*.npz files are present.
+"""
+
+from pathlib import Path
+
+import cv2
+import numpy as np
+import pytest
+
+from src.cryptosystem import Encryption
+
+dna_core = pytest.importorskip("dna_core", reason="run `make rust-build` first")
+
+BASELINE = Path(__file__).resolve().parents[1] / "baseline"
+NPZ_FILES = sorted(BASELINE.glob("*.npz"))
+
+
+def require(name: str) -> None:
+    """Skip the test until the Rust function `name` has been ported."""
+    if not hasattr(dna_core, name):
+        pytest.skip(f"dna_core.{name} not ported yet")
+
+
+@pytest.fixture(params=NPZ_FILES, ids=lambda p: p.stem)
+def baseline(request: pytest.FixtureRequest) -> dict[str, np.ndarray]:
+    """Load one saved baseline image with all its step outputs."""
+    with np.load(request.param) as z:
+        return {k: z[k] for k in z.files}
+
+
+def channels(stack: np.ndarray) -> list[np.ndarray]:
+    """Split a saved (3, h, w) step output into contiguous uint8 planes."""
+    return [np.ascontiguousarray(c, dtype=np.uint8) for c in stack]
+
+
+def test_apply_operator_matches_python(image: np.ndarray) -> None:
+    """The Rust operator equals Encryption.applyOperator on square inputs."""
+    rng = np.random.default_rng(1)
+    a, b = rng.integers(0, 256, (2, 32, 32), dtype=np.uint8)
+    expected = Encryption(image).applyOperator(a, b)
+    assert np.array_equal(dna_core.apply_operator(a, b), expected)
+
+
+def test_apply_operator_rejects_shape_mismatch() -> None:
+    """Different shapes raise ValueError instead of reading out of bounds."""
+    with pytest.raises(ValueError):
+        dna_core.apply_operator(np.zeros((2, 2), np.uint8), np.zeros((2, 3), np.uint8))
+
+
+@pytest.mark.skipif(not NPZ_FILES, reason="no baseline/*.npz (run `make baseline`)")
+class TestAgainstBaseline:
+    """Phase 1 to 5 contracts: one test per ported step."""
+
+    def test_inter_mix(self, baseline: dict) -> None:
+        """inter_mix(r, g, b) -> (rd, gd, bd) matches 1_intermix."""
+        require("inter_mix")
+        b, g, r = (np.ascontiguousarray(c) for c in cv2.split(baseline["image"]))
+        got = dna_core.inter_mix(r, g, b)
+        assert np.array_equal(np.stack(got), baseline["1_intermix"])
+
+    def test_mix_rows(self, baseline: dict) -> None:
+        """mix_rows(channel, iv) matches 2_mixrows for each channel."""
+        require("mix_rows")
+        iv = baseline["iv"].astype(np.uint8)  # values are clamped to 255
+        got = [dna_core.mix_rows(c, iv) for c in channels(baseline["1_intermix"])]
+        assert np.array_equal(np.stack(got), baseline["2_mixrows"])
+
+    def test_apply_acm(self, baseline: dict) -> None:
+        """apply_acm(r, g, b) -> (r, g, b) matches 3_acm (optional phase 5)."""
+        require("apply_acm")
+        got = dna_core.apply_acm(*channels(baseline["2_mixrows"]))
+        assert np.array_equal(np.stack(got), baseline["3_acm"])
+
+    def test_spiral_mixing(self, baseline: dict) -> None:
+        """spiral_mixing(channel) matches 4_spiral for each channel."""
+        require("spiral_mixing")
+        got = [dna_core.spiral_mixing(c) for c in channels(baseline["3_acm"])]
+        assert np.array_equal(np.stack(got), baseline["4_spiral"])
