@@ -5,6 +5,7 @@ use numpy::{IntoPyArray, PyArray1, PyArray2, PyReadonlyArray1, PyReadonlyArray2}
 use pyo3::exceptions::{PyIndexError, PyValueError};
 use pyo3::prelude::*;
 
+use crate::acm::{acm_plane, rev_acm_plane};
 use crate::dna;
 use crate::mixing::{inter_mix_planes, mix_rows_plane, rev_inter_mix_planes, rev_mix_rows_plane};
 use crate::operator::{operate, operate_rev};
@@ -179,4 +180,43 @@ pub fn rev_inter_mix<'py>(
     same_shape(&[rd, gd, bd])?;
     let (r, g, b) = rev_inter_mix_planes(rd, gd, bd);
     Ok((r.into_pyarray(py), g.into_pyarray(py), b.into_pyarray(py)))
+}
+
+/// Run a per-plane step on all three channels after checking their shapes.
+fn per_plane<'py>(
+    py: Python<'py>,
+    planes: [PyReadonlyArray2<'py, u8>; 3],
+    step: fn(ArrayView2<u8>) -> Result<numpy::ndarray::Array2<u8>, String>,
+) -> PyResult<Planes<'py>> {
+    let views = planes.each_ref().map(|p| p.as_array());
+    same_shape(&views)?;
+    let [r, g, b] = views.map(step);
+    let (r, g, b) = (
+        r.map_err(PyValueError::new_err)?,
+        g.map_err(PyValueError::new_err)?,
+        b.map_err(PyValueError::new_err)?,
+    );
+    Ok((r.into_pyarray(py), g.into_pyarray(py), b.into_pyarray(py)))
+}
+
+/// Python entry for step 3: apply_acm(r, g, b) -> (r, g, b).
+#[pyfunction]
+pub fn apply_acm<'py>(
+    py: Python<'py>,
+    r: PyReadonlyArray2<'py, u8>,
+    g: PyReadonlyArray2<'py, u8>,
+    b: PyReadonlyArray2<'py, u8>,
+) -> PyResult<Planes<'py>> {
+    per_plane(py, [r, g, b], acm_plane)
+}
+
+/// Python entry for reverse step 3: rev_apply_acm(r, g, b) -> (r, g, b).
+#[pyfunction]
+pub fn rev_apply_acm<'py>(
+    py: Python<'py>,
+    r: PyReadonlyArray2<'py, u8>,
+    g: PyReadonlyArray2<'py, u8>,
+    b: PyReadonlyArray2<'py, u8>,
+) -> PyResult<Planes<'py>> {
+    per_plane(py, [r, g, b], rev_acm_plane)
 }

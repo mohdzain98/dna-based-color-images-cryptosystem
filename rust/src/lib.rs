@@ -4,6 +4,7 @@
 //! the Python baseline in `baseline/` byte for byte. Modules mirror the cipher
 //! steps; `bindings` is the only one that knows about Python.
 
+mod acm;
 mod bindings;
 mod dna;
 mod mixing;
@@ -26,5 +27,7 @@ fn dna_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(bindings::rev_spiral_mixing, m)?)?;
     m.add_function(wrap_pyfunction!(bindings::rev_mix_rows, m)?)?;
     m.add_function(wrap_pyfunction!(bindings::rev_inter_mix, m)?)?;
+    m.add_function(wrap_pyfunction!(bindings::apply_acm, m)?)?;
+    m.add_function(wrap_pyfunction!(bindings::rev_apply_acm, m)?)?;
     Ok(())
 }

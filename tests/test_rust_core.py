@@ -174,6 +174,12 @@ class TestReverseAgainstBaseline:
         got = [dna_core.rev_spiral_mixing(c) for c in channels(baseline["4_spiral"])]
         assert np.array_equal(np.stack(got), baseline["3_acm"])
 
+    def test_rev_apply_acm(self, baseline: dict) -> None:
+        """rev_apply_acm undoes 3_acm back to 2_mixrows."""
+        require("rev_apply_acm")
+        got = dna_core.rev_apply_acm(*channels(baseline["3_acm"]))
+        assert np.array_equal(np.stack(got), baseline["2_mixrows"])
+
     def test_rev_mix_rows(self, baseline: dict) -> None:
         """rev_mix_rows undoes 2_mixrows to 1_intermix; matches rmixRow."""
         require("rev_mix_rows")
@@ -237,3 +243,19 @@ def test_rust_decryption_chain_recovers_image(baseline: dict) -> None:
     planes = [dna_core.rev_mix_rows(np.ascontiguousarray(p), iv) for p in planes]
     rr, gg, bb = dna_core.rev_inter_mix(*planes)
     assert np.array_equal(cv2.merge((bb, gg, rr)), image)
+
+
+@pytest.mark.parametrize("shape", [(64, 64), (64, 96), (96, 64), (40, 100)])
+def test_acm_matches_python_on_any_shape(shape: tuple[int, int]) -> None:
+    """Rust forward and reverse ACM equal the Numba versions, even where the
+    Python reverse does not undo the forward (non-square images)."""
+    require("apply_acm")
+    require("rev_apply_acm")
+    rng = np.random.default_rng(sum(shape))
+    planes = list(rng.integers(0, 256, (3, *shape), dtype=np.uint8))
+    image = np.zeros((*shape, 3), np.uint8)
+    expected = Encryption(image).applyACM_numba(*planes)
+    assert np.array_equal(np.stack(dna_core.apply_acm(*planes)), np.stack(expected))
+    expected_rev = Decryption(image).applyRevACM_numba(*planes)
+    got_rev = dna_core.rev_apply_acm(*planes)
+    assert np.array_equal(np.stack(got_rev), np.stack(expected_rev))
