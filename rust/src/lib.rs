@@ -5,6 +5,7 @@
 //! steps; `bindings` is the only one that knows about Python.
 
 mod bindings;
+mod dna;
 mod mixing;
 mod operator;
 mod spiral;
@@ -17,5 +18,6 @@ fn dna_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(bindings::inter_mix, m)?)?;
     m.add_function(wrap_pyfunction!(bindings::mix_rows, m)?)?;
     m.add_function(wrap_pyfunction!(bindings::spiral_mixing, m)?)?;
+    m.add_function(wrap_pyfunction!(bindings::dna_encode, m)?)?;
     Ok(())
 }

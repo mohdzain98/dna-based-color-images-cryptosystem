@@ -32,6 +32,16 @@ def baseline(request: pytest.FixtureRequest) -> dict[str, np.ndarray]:
         return {k: z[k] for k in z.files}
 
 
+def codes(bases: np.ndarray) -> np.ndarray:
+    """Convert saved base letters to the u8 codes Rust uses: A=0, C=1, G=2, T=3."""
+    return np.searchsorted(np.array(list("ACGT")), bases).astype(np.uint8)
+
+
+def rule_map(table: np.ndarray) -> np.ndarray:
+    """Saved rule map (values 1 to 8) as a contiguous u8 array."""
+    return np.ascontiguousarray(table, dtype=np.uint8)
+
+
 def channels(stack: np.ndarray) -> list[np.ndarray]:
     """Split a saved (3, h, w) step output into contiguous uint8 planes."""
     return [np.ascontiguousarray(c, dtype=np.uint8) for c in stack]
@@ -80,6 +90,13 @@ class TestAgainstBaseline:
         require("spiral_mixing")
         got = [dna_core.spiral_mixing(c) for c in channels(baseline["3_acm"])]
         assert np.array_equal(np.stack(got), baseline["4_spiral"])
+
+    def test_dna_encode(self, baseline: dict) -> None:
+        """dna_encode(channel, rm1) matches 5_encoding as base codes."""
+        require("dna_encode")
+        rm1 = rule_map(baseline["rm1"])
+        got = [dna_core.dna_encode(c, rm1) for c in channels(baseline["4_spiral"])]
+        assert np.array_equal(np.stack(got), codes(baseline["5_encoding"]))
 
 
 @pytest.mark.parametrize("shape", [(8, 8), (6, 10), (10, 6), (7, 8), (8, 7), (7, 7)])

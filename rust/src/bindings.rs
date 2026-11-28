@@ -5,6 +5,7 @@ use numpy::{IntoPyArray, PyArray2, PyReadonlyArray1, PyReadonlyArray2};
 use pyo3::exceptions::{PyIndexError, PyValueError};
 use pyo3::prelude::*;
 
+use crate::dna;
 use crate::mixing::{inter_mix_planes, mix_rows_plane};
 use crate::operator::operate;
 use crate::spiral::spiral_mixing_plane;
@@ -75,5 +76,16 @@ pub fn spiral_mixing<'py>(
     channel: PyReadonlyArray2<'py, u8>,
 ) -> PyResult<Bound<'py, PyArray2<u8>>> {
     let out = spiral_mixing_plane(channel.as_array()).map_err(PyIndexError::new_err)?;
+    Ok(out.into_pyarray(py))
+}
+
+/// Python entry for step 5: dna_encode(channel, rm) -> (pixels, 4) base codes.
+#[pyfunction]
+pub fn dna_encode<'py>(
+    py: Python<'py>,
+    channel: PyReadonlyArray2<'py, u8>,
+    rm: PyReadonlyArray2<'py, u8>,
+) -> PyResult<Bound<'py, PyArray2<u8>>> {
+    let out = dna::encode(channel.as_array(), rm.as_array()).map_err(PyValueError::new_err)?;
     Ok(out.into_pyarray(py))
 }
