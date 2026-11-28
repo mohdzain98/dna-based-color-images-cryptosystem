@@ -184,6 +184,19 @@ class TestReverseAgainstBaseline:
         d = Decryption(baseline["image"])
         assert np.array_equal(got[0], d.rmixRow(mixed[0], list(baseline["iv"])))
 
+    def test_rev_inter_mix(self, baseline: dict) -> None:
+        """rev_inter_mix undoes 1_intermix to the image; matches revInterMix."""
+        require("rev_inter_mix")
+        mixed = channels(baseline["1_intermix"])
+        got = dna_core.rev_inter_mix(*mixed)
+        b, g, r = cv2.split(baseline["image"])
+        assert np.array_equal(np.stack(got), np.stack([r, g, b]))
+        crop = [np.ascontiguousarray(c[:64, :64]) for c in mixed]  # Python is slow
+        expected = Decryption(baseline["image"]).revInterMix(*crop)
+        assert np.array_equal(
+            np.stack(dna_core.rev_inter_mix(*crop)), np.stack(expected)
+        )
+
 
 @pytest.mark.parametrize("shape", [(8, 8), (6, 10), (10, 6), (7, 8), (8, 7), (7, 7)])
 def test_rev_spiral_mixing_matches_python_on_any_shape(

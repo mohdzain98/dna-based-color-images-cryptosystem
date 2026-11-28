@@ -3,7 +3,7 @@
 
 use numpy::ndarray::{Array2, ArrayView2};
 
-use crate::operator::{op, operate, rev_op};
+use crate::operator::{op, operate, operate_rev, rev_op};
 
 /// Inter-channel mixing: each new channel mixes in the channels before it.
 ///
@@ -31,6 +31,19 @@ pub fn mix_rows_plane(image: ArrayView2<u8>, iv: &[u8]) -> Array2<u8> {
         }
     }
     out
+}
+
+/// Reverse inter-channel mixing (`Decryption.revInterMix`): recovers the
+/// channels in the opposite order, b first, then g, then r.
+pub fn rev_inter_mix_planes(
+    rd: ArrayView2<u8>,
+    gd: ArrayView2<u8>,
+    bd: ArrayView2<u8>,
+) -> (Array2<u8>, Array2<u8>, Array2<u8>) {
+    let b = operate_rev(bd, operate(rd, gd).view());
+    let g = operate_rev(gd, operate(rd, b.view()).view());
+    let r = operate_rev(rd, operate(g.view(), b.view()).view());
+    (r, g, b)
 }
 
 /// Reverse mix rows (`Decryption.rmixRow`): every pixel is unmixed with its
@@ -67,6 +80,16 @@ mod tests {
         let iv = [3, 250, 0, 255];
         let mixed = mix_rows_plane(image.view(), &iv);
         assert_eq!(rev_mix_rows_plane(mixed.view(), &iv), image);
+    }
+
+    #[test]
+    fn rev_inter_mix_undoes_inter_mix() {
+        let r = Array2::from_shape_fn((3, 5), |(i, j)| (i * 40 + j) as u8);
+        let g = Array2::from_shape_fn((3, 5), |(i, j)| (255 - i * 3 - j) as u8);
+        let b = Array2::from_shape_fn((3, 5), |(i, j)| (i * j * 17) as u8);
+        let (rd, gd, bd) = inter_mix_planes(r.view(), g.view(), b.view());
+        let back = rev_inter_mix_planes(rd.view(), gd.view(), bd.view());
+        assert_eq!(back, (r, g, b));
     }
 
     #[test]

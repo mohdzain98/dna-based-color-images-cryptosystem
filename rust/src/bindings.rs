@@ -6,7 +6,7 @@ use pyo3::exceptions::{PyIndexError, PyValueError};
 use pyo3::prelude::*;
 
 use crate::dna;
-use crate::mixing::{inter_mix_planes, mix_rows_plane, rev_mix_rows_plane};
+use crate::mixing::{inter_mix_planes, mix_rows_plane, rev_inter_mix_planes, rev_mix_rows_plane};
 use crate::operator::{operate, operate_rev};
 use crate::spiral::{rev_spiral_mixing_plane, spiral_mixing_plane};
 
@@ -165,4 +165,18 @@ pub fn rev_mix_rows<'py>(
     }
     let iv: Vec<u8> = iv.iter().copied().collect();
     Ok(rev_mix_rows_plane(channel, &iv).into_pyarray(py))
+}
+
+/// Python entry for reverse step 1: rev_inter_mix(rd, gd, bd) -> (r, g, b).
+#[pyfunction]
+pub fn rev_inter_mix<'py>(
+    py: Python<'py>,
+    rd: PyReadonlyArray2<'py, u8>,
+    gd: PyReadonlyArray2<'py, u8>,
+    bd: PyReadonlyArray2<'py, u8>,
+) -> PyResult<Planes<'py>> {
+    let (rd, gd, bd) = (rd.as_array(), gd.as_array(), bd.as_array());
+    same_shape(&[rd, gd, bd])?;
+    let (r, g, b) = rev_inter_mix_planes(rd, gd, bd);
+    Ok((r.into_pyarray(py), g.into_pyarray(py), b.into_pyarray(py)))
 }
