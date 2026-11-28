@@ -8,7 +8,7 @@ use pyo3::prelude::*;
 use crate::dna;
 use crate::mixing::{inter_mix_planes, mix_rows_plane};
 use crate::operator::{operate, operate_rev};
-use crate::spiral::spiral_mixing_plane;
+use crate::spiral::{rev_spiral_mixing_plane, spiral_mixing_plane};
 
 type Planes<'py> = (
     Bound<'py, PyArray2<u8>>,
@@ -138,5 +138,15 @@ pub fn dna_rev_substitute<'py>(
     let dsm: Vec<u8> = dsm.as_array().iter().copied().collect();
     let out = dna::rev_substitute(bases.as_array(), &dsm, rm.as_array())
         .map_err(PyValueError::new_err)?;
+    Ok(out.into_pyarray(py))
+}
+
+/// Python entry for reverse step 4: rev_spiral_mixing(channel) -> channel.
+#[pyfunction]
+pub fn rev_spiral_mixing<'py>(
+    py: Python<'py>,
+    channel: PyReadonlyArray2<'py, u8>,
+) -> PyResult<Bound<'py, PyArray2<u8>>> {
+    let out = rev_spiral_mixing_plane(channel.as_array()).map_err(PyIndexError::new_err)?;
     Ok(out.into_pyarray(py))
 }

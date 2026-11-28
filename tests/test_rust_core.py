@@ -167,3 +167,25 @@ class TestReverseAgainstBaseline:
             head, baseline["dsm"], baseline["rm3"]
         )
         assert np.array_equal(got[0][:256], codes(np.array(expected)))
+
+    def test_rev_spiral_mixing(self, baseline: dict) -> None:
+        """rev_spiral_mixing undoes 4_spiral back to 3_acm."""
+        require("rev_spiral_mixing")
+        got = [dna_core.rev_spiral_mixing(c) for c in channels(baseline["4_spiral"])]
+        assert np.array_equal(np.stack(got), baseline["3_acm"])
+
+
+@pytest.mark.parametrize("shape", [(8, 8), (6, 10), (10, 6), (7, 8), (8, 7), (7, 7)])
+def test_rev_spiral_mixing_matches_python_on_any_shape(
+    image: np.ndarray, shape: tuple[int, int]
+) -> None:
+    """Rust reverse spiral equals Decryption.rSpiralMixing on any shape."""
+    require("rev_spiral_mixing")
+    mat = np.random.default_rng(sum(shape) + 1).integers(0, 256, shape, dtype=np.uint8)
+    try:
+        expected = decryption(image).rSpiralMixing(mat)
+    except IndexError:
+        with pytest.raises(IndexError):
+            dna_core.rev_spiral_mixing(mat)
+        return
+    assert np.array_equal(dna_core.rev_spiral_mixing(mat), expected)

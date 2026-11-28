@@ -1,8 +1,9 @@
-//! Spiral mixing (step 4), ported literally from `Encryption.SpiralMixing`.
+//! Spiral mixing (step 4) and its reverse, ported literally from
+//! `Encryption.SpiralMixing` and `Decryption.rSpiralMixing`.
 
 use numpy::ndarray::{Array2, ArrayView2};
 
-use crate::operator::op;
+use crate::operator::{op, rev_op};
 
 /// Python-style index: negative values count from the end, others must be in range.
 fn py_index(k: i64, len: usize) -> Result<usize, String> {
@@ -14,12 +15,35 @@ fn py_index(k: i64, len: usize) -> Result<usize, String> {
     }
 }
 
-/// m[target] = m[target] ⊗ m[source], with Python indexing rules.
-fn mix_at(m: &mut Array2<u8>, target: (i64, i64), source: (i64, i64)) -> Result<(), String> {
+/// m[target] = f(m[target], m[source]), with Python indexing rules.
+fn apply_at(
+    f: fn(u8, u8) -> u8,
+    m: &mut Array2<u8>,
+    target: (i64, i64),
+    source: (i64, i64),
+) -> Result<(), String> {
     let (rows, cols) = m.dim();
     let t = (py_index(target.0, rows)?, py_index(target.1, cols)?);
     let s = (py_index(source.0, rows)?, py_index(source.1, cols)?);
-    m[t] = op(m[t], m[s]);
+    m[t] = f(m[t], m[s]);
+    Ok(())
+}
+
+/// m[target] = m[target] ⊗ m[source].
+fn mix_at(m: &mut Array2<u8>, target: (i64, i64), source: (i64, i64)) -> Result<(), String> {
+    apply_at(op, m, target, source)
+}
+
+/// m[target] = rev_op(m[target], m[source]).
+fn unmix_at(m: &mut Array2<u8>, target: (i64, i64), source: (i64, i64)) -> Result<(), String> {
+    apply_at(rev_op, m, target, source)
+}
+
+/// Spiral mixing needs at least 2 rows and 2 columns, like the Python loops.
+fn check_size(rows: i64, cols: i64) -> Result<(), String> {
+    if rows < 2 || cols < 2 {
+        return Err("spiral mixing needs at least 2 rows and 2 columns".into());
+    }
     Ok(())
 }
 
@@ -32,9 +56,7 @@ fn mix_at(m: &mut Array2<u8>, target: (i64, i64), source: (i64, i64)) -> Result<
 pub fn spiral_mixing_plane(mat: ArrayView2<u8>) -> Result<Array2<u8>, String> {
     let mut m = mat.to_owned();
     let (rows, cols) = (m.nrows() as i64, m.ncols() as i64);
-    if rows < 2 || cols < 2 {
-        return Err("spiral mixing needs at least 2 rows and 2 columns".into());
-    }
+    check_size(rows, cols)?;
     let (mut i, mut j) = (0i64, 0i64);
 
     // forward spiral row
@@ -120,6 +142,116 @@ pub fn spiral_mixing_plane(mat: ArrayView2<u8>) -> Result<Array2<u8>, String> {
     Ok(m)
 }
 
+/// Reverse spiral mixing: undoes the four phases of `spiral_mixing_plane`
+/// in reverse order.
+///
+/// A literal port of `Decryption.rSpiralMixing`, with the same loop-variable
+/// and indexing rules as the forward port.
+pub fn rev_spiral_mixing_plane(mat: ArrayView2<u8>) -> Result<Array2<u8>, String> {
+    let mut m = mat.to_owned();
+    let (rows, cols) = (m.nrows() as i64, m.ncols() as i64);
+    check_size(rows, cols)?;
+    let (mut i, mut j);
+
+    // reverse backward spiral column
+    for jj in 0..cols {
+        j = jj;
+        if j % 2 == 0 {
+            i = rows - 1;
+            for ii in (1..rows).rev() {
+                i = ii;
+                unmix_at(&mut m, (i, j), (i - 1, j))?;
+            }
+            if j < cols - 1 {
+                unmix_at(&mut m, (i - 1, j), (i - 1, j + 1))?;
+            }
+        } else {
+            i = 0;
+            for ii in 0..rows - 1 {
+                i = ii;
+                unmix_at(&mut m, (i, j), (i + 1, j))?;
+            }
+            if j < cols - 1 {
+                unmix_at(&mut m, (i + 1, j), (i + 1, j + 1))?;
+            }
+        }
+    }
+
+    // reverse backward spiral row
+    for ii in 0..rows {
+        i = ii;
+        if i % 2 == 0 {
+            j = cols - 1;
+            for jj in (1..cols).rev() {
+                j = jj;
+                unmix_at(&mut m, (i, j), (i, j - 1))?;
+            }
+            if i < rows - 1 {
+                unmix_at(&mut m, (i, j - 1), (i + 1, j - 1))?;
+            }
+        } else {
+            j = 0;
+            for jj in 0..cols - 1 {
+                j = jj;
+                unmix_at(&mut m, (i, j), (i, j + 1))?;
+            }
+            if i < rows - 1 {
+                unmix_at(&mut m, (i, j + 1), (i + 1, j + 1))?;
+            }
+        }
+    }
+
+    // reverse forward spiral column
+    for jj in (0..cols).rev() {
+        j = jj;
+        if j % 2 == 0 {
+            i = rows - 1;
+            for ii in (1..rows).rev() {
+                i = ii;
+                unmix_at(&mut m, (i, j), (i - 1, j))?;
+            }
+            if j > 0 {
+                unmix_at(&mut m, (i - 1, j), (i - 1, j - 1))?;
+            }
+        } else {
+            i = 0;
+            for ii in 0..rows - 1 {
+                i = ii;
+                unmix_at(&mut m, (i, j), (i + 1, j))?;
+            }
+            if j > 0 {
+                unmix_at(&mut m, (i + 1, j), (i + 1, j - 1))?;
+            }
+        }
+    }
+
+    // reverse forward spiral row
+    for ii in (0..rows).rev() {
+        i = ii;
+        if i % 2 == 0 {
+            j = cols - 1;
+            for jj in (1..cols).rev() {
+                j = jj;
+                unmix_at(&mut m, (i, j), (i, j - 1))?;
+            }
+            if i != 0 {
+                unmix_at(&mut m, (i, j - 1), (i - 1, j - 1))?;
+            }
+        } else {
+            j = 0;
+            for jj in 0..cols - 1 {
+                j = jj;
+                unmix_at(&mut m, (i, j), (i, j + 1))?;
+            }
+            if i != 0 {
+                unmix_at(&mut m, (i, j + 1), (i - 1, j + 1))?;
+            }
+        }
+    }
+
+    Ok(m)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -145,6 +277,15 @@ mod tests {
         let out = spiral_mixing_plane(m.view()).unwrap();
         assert_eq!(out.dim(), (6, 10));
         assert_ne!(out, m);
+    }
+
+    #[test]
+    fn rev_spiral_undoes_spiral_on_even_shapes() {
+        for (rows, cols) in [(2, 2), (6, 10), (10, 6), (8, 8)] {
+            let m = Array2::from_shape_fn((rows, cols), |(i, j)| (i * 31 + j * 7) as u8);
+            let mixed = spiral_mixing_plane(m.view()).unwrap();
+            assert_eq!(rev_spiral_mixing_plane(mixed.view()).unwrap(), m);
+        }
     }
 
     #[test]
