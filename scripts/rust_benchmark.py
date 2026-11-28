@@ -117,43 +117,25 @@ def bench_image(z: dict, runs: int) -> dict:
         ),
     }
 
-    def encrypt() -> np.ndarray:
-        x = dna_core.inter_mix(r, g, b)
-        x = [dna_core.mix_rows(c, iv) for c in x]
-        x = dna_core.apply_acm(*x)
-        out = []
-        for c in x:
-            bases = dna_core.dna_encode(dna_core.spiral_mixing(c), rm1)
-            bases = dna_core.dna_substitute(bases, dsm, rm3)
-            out.append(dna_core.dna_decode(bases, rm4).reshape(h, w))
-        return cv2.merge((out[2], out[1], out[0]))
-
-    def decrypt() -> np.ndarray:
-        cb, cg, cr = (np.ascontiguousarray(c) for c in cv2.split(z["cipher"]))
-        x = []
-        for c in (cr, cg, cb):
-            bases = dna_core.dna_rev_substitute(dna_core.dna_encode(c, rm4), dsm, rm3)
-            x.append(
-                dna_core.rev_spiral_mixing(
-                    dna_core.dna_decode(bases, rm1).reshape(h, w)
-                )
-            )
-        x = dna_core.rev_apply_acm(*x)
-        x = [dna_core.rev_mix_rows(c, iv) for c in x]
-        rr, gg, bb = dna_core.rev_inter_mix(*x)
-        return cv2.merge((bb, gg, rr))
+    keys = (iv, rm1, rm3, rm4, dsm)
+    chain = {
+        "encrypt_1_thread": (
+            lambda: dna_core.encrypt(z["image"], *keys, parallel=False),
+            z["cipher"],
+        ),
+        "encrypt_3_threads": (lambda: dna_core.encrypt(z["image"], *keys), z["cipher"]),
+        "decrypt_1_thread": (
+            lambda: dna_core.decrypt(z["cipher"], *keys, parallel=False),
+            z["image"],
+        ),
+        "decrypt_3_threads": (lambda: dna_core.decrypt(z["cipher"], *keys), z["image"]),
+    }
 
     result: dict = {"forward": {}, "reverse": {}, "chain": {}}
-    for group, steps in (("forward", forward), ("reverse", reverse)):
+    for group, steps in (("forward", forward), ("reverse", reverse), ("chain", chain)):
         for name, (fn, expected) in steps.items():
             seconds, got = median_time(fn, runs)
             result[group][name] = {"seconds": seconds, "match": same(got, expected)}
-    for name, fn, expected in (
-        ("encrypt", encrypt, z["cipher"]),
-        ("decrypt", decrypt, z["image"]),
-    ):
-        seconds, got = median_time(fn, runs)
-        result["chain"][name] = {"seconds": seconds, "match": same(got, expected)}
     return result
 
 
@@ -191,29 +173,45 @@ def render(report: dict, python: dict) -> str:
     largest = names[-1]
     acm_share = (
         report["images"][largest]["forward"]["apply_acm"]["seconds"]
-        / report["images"][largest]["chain"]["encrypt"]["seconds"]
+        / report["images"][largest]["chain"]["encrypt_1_thread"]["seconds"]
     )
     rev_rows = [
         [f"`{step}`"]
         + [fmt_time(report["images"][n]["reverse"][step]["seconds"]) for n in names]
         for step in report["images"][names[0]]["reverse"]
     ]
-    chain_rows = []
-    for n in names:
-        py, rust = python[n], report["images"][n]["chain"]
-        steps_py = sum(py[k] for k in PY_STEPS.values())
-        chain_rows.append(
-            [
-                n,
-                f"{steps_py:.2f} s",
-                fmt_time(rust["encrypt"]["seconds"]),
-                f"{steps_py / rust['encrypt']['seconds']:,.0f}×",
-                f"{py['decrypt_total'] - py['build_params']:.2f} s",
-                fmt_time(rust["decrypt"]["seconds"]),
-                f"{(py['decrypt_total'] - py['build_params']) / rust['decrypt']['seconds']:,.0f}×",
-                f"{py['build_params']:.2f} s",
-            ]
-        )
+    chain_tables = []
+    for direction in ("encrypt", "decrypt"):
+        rows = []
+        for n in names:
+            py, rust = python[n], report["images"][n]["chain"]
+            if direction == "encrypt":
+                py_s = sum(py[k] for k in PY_STEPS.values())
+            else:
+                py_s = py["decrypt_total"] - py["build_params"]
+            one, three = (
+                rust[f"{direction}_{t}"]["seconds"] for t in ("1_thread", "3_threads")
+            )
+            rows.append(
+                [
+                    n,
+                    f"{py_s:.2f} s",
+                    fmt_time(one),
+                    fmt_time(three),
+                    f"{py_s / one:,.0f}×",
+                    f"{py_s / three:,.0f}×",
+                ]
+            )
+        header = [
+            "Image",
+            "Python",
+            "Rust 1 thread",
+            "Rust 3 threads",
+            "Speedup 1",
+            "Speedup 3",
+        ]
+        chain_tables += [f"### {direction.capitalize()}", table(header, rows)]
+    key_rows = [[n, f"{python[n]['build_params']:.2f} s"] for n in names]
     all_match = all(
         v["match"]
         for n in names
@@ -232,31 +230,25 @@ def render(report: dict, python: dict) -> str:
             [
                 ["Machine", f"{env['os']}, {env['cpu']}, on AC power"],
                 ["Python", env["python"]],
-                ["Rust build", "`maturin develop --release`, single thread"],
+                ["Rust build", "`maturin develop --release`"],
+                ["Threads", "steps: 1; full chains: 1, and 3 (one per channel, rayon)"],
                 ["Runs", f"median of {report['runs']} per measurement"],
                 ["Python timings", "from `baseline/timings.json` (median of 5)"],
             ],
             numeric=False,
         ),
         "Times depend on the machine. Compare only results taken on the same machine.",
-        "## Full chains (all 3 channels, excluding key setup)",
-        table(
-            [
-                "Image",
-                "Python encrypt",
-                "Rust encrypt",
-                "Speedup",
-                "Python decrypt",
-                "Rust decrypt",
-                "Speedup",
-                "Key setup (Python)",
-            ],
-            chain_rows,
-        ),
-        "Python encrypt is the sum of its 7 step timings. Python decrypt is the "
-        "measured total minus key setup. Key setup (`build_params`) is not ported "
-        "yet and runs in Python for both.",
-        f"ACM is {acm_share:.0%} of the Rust encryption time at {largest}: it repeats "
+        "## Full chains (one `dna_core.encrypt` / `decrypt` call, excluding key setup)",
+        *chain_tables,
+        "Python encrypt is the sum of its 7 step timings; Python decrypt is the "
+        "measured total minus key setup. With 3 threads each colour channel runs on "
+        "its own core after inter-channel mixing; the output is identical.",
+        "### Key setup (Python, not ported)",
+        "Deriving the IV, rule maps and DSM from the key (`build_params`) still runs "
+        "in Python for both backends, so with the Rust backend it is now most of an "
+        "end-to-end call.",
+        table(["Image", "Key setup"], key_rows),
+        f"ACM is {acm_share:.0%} of the single-thread Rust encryption at {largest}: it repeats "
         "its swaps k times (k = largest prime below half the side, 509 at 1024), so "
         "it is the step to optimise next.",
         "## Forward steps (all 3 channels)",
