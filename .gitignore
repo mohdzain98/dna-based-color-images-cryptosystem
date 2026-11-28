@@ -4,7 +4,8 @@ data.zip
 data/
 .DS_Store
 .venv
-docs
+docs/*
+!docs/RUST_BENCHMARKS.md
 logs/
 .pytest_cache/
 .ruff_cache/
