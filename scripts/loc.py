@@ -1,7 +1,7 @@
 """Lines-of-code report: Python via gnost, notebooks and Rust counted here, plus language share.
 
 Python LOC comes from `uvx gnost summary` (gnost does not read notebooks or Rust). Notebook
-code cells and tracked .rs files are counted like gnost counts .py files (code / comments /
+code cells and .rs files (uncommitted too) are counted like gnost counts .py files (code / comments /
 blanks). The language share mirrors GitHub Linguist: bytes of git-tracked files per language.
 """
 
@@ -68,9 +68,13 @@ class GitFiles:
     def __init__(self, root: Path) -> None:
         self._root = root
 
-    def tracked(self, pattern: str = "") -> list[str]:
-        """Tracked paths, optionally filtered by a git pathspec such as '*.ipynb'."""
-        args = ["git", "ls-files", "-z", *([pattern] if pattern else [])]
+    def tracked(self, pattern: str = "", untracked: bool = False) -> list[str]:
+        """Tracked paths, optionally filtered by a git pathspec such as '*.ipynb'.
+
+        With `untracked`, also new files that .gitignore does not exclude.
+        """
+        extra = ["--cached", "--others", "--exclude-standard"] if untracked else []
+        args = ["git", "ls-files", "-z", *extra, *([pattern] if pattern else [])]
         out = subprocess.run(
             args, cwd=self._root, capture_output=True, check=True
         ).stdout
@@ -214,7 +218,7 @@ class LocReport:
         counter = NotebookCounter()
         stats = [counter.count(self._root, p) for p in notebooks if p not in skipped]
         console.print(self._notebook_table(stats))
-        rust_files = self._files.tracked("*.rs")
+        rust_files = self._files.tracked("*.rs", untracked=True)
         rust_skipped = self._files.excluded_by_attributes(rust_files)
         rust_counter = RustCounter()
         rust_stats = [
@@ -222,7 +226,7 @@ class LocReport:
             for p in rust_files
             if p not in rust_skipped
         ]
-        if rust_stats:  # nothing to show until rust/ is committed
+        if rust_stats:
             console.print(self._rust_table(rust_stats))
         console.print(
             self._share_table(LinguistShare(self._files, self._root).shares())
@@ -273,7 +277,7 @@ class LocReport:
     @staticmethod
     def _rust_table(stats: list[RustStats]) -> Table:
         """Per-file Rust rows plus a total row."""
-        table = Table(title="Rust (tracked .rs files, counted like gnost)")
+        table = Table(title="Rust (.rs files incl. uncommitted, counted like gnost)")
         for column in ("File", "Code", "Comments", "Blanks", "LOC"):
             table.add_column(column, justify="left" if column == "File" else "right")
         for s in stats:
