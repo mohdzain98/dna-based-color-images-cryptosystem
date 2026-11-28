@@ -68,11 +68,32 @@ def run_once(img: np.ndarray, times: dict) -> dict[str, np.ndarray]:
     return out
 
 
+def load_inputs(
+    paths: list[str] | None, rng: np.random.Generator
+) -> list[tuple[str, np.ndarray]]:
+    """Return (name, image) pairs: the given files, or random images by size."""
+    if paths:
+        inputs = []
+        for path in paths:
+            img = cv2.imread(path)
+            if img is None:
+                raise SystemExit(f"Cannot read image: {path}")
+            inputs.append((f"{Path(path).stem}_{img.shape[0]}x{img.shape[1]}", img))
+        return inputs
+    sizes = [(128, 128), (256, 256), (128, 192), (192, 128)]
+    return [
+        (f"{h}x{w}", rng.integers(0, 256, (h, w, 3), dtype=np.uint8)) for h, w in sizes
+    ]
+
+
 def main() -> None:
     """Run all test images and save outputs and median timings."""
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", default="baseline")
     parser.add_argument("--runs", type=int, default=3)
+    parser.add_argument(
+        "--images", nargs="+", help="image files to use instead of random ones"
+    )
     args = parser.parse_args()
     logging.disable(logging.CRITICAL)
     out_dir = Path(args.out)
@@ -80,9 +101,7 @@ def main() -> None:
     rng = np.random.default_rng(0)
     run_once(rng.integers(0, 256, (32, 32, 3), dtype=np.uint8), {})  # JIT warm-up
     report = {"python": platform.python_version(), "numpy": np.__version__}
-    for h, w in [(128, 128), (256, 256), (128, 192), (192, 128)]:
-        name = f"{h}x{w}"
-        img = rng.integers(0, 256, (h, w, 3), dtype=np.uint8)
+    for name, img in load_inputs(args.images, rng):
         times: dict = {}
         try:
             for _ in range(args.runs):
@@ -97,7 +116,7 @@ def main() -> None:
         print(name, {k: f"{v:.3f}s" for k, v in report[name].items()})
         report[name]["roundtrip_ok"] = ok
         print(name, "roundtrip_ok:", ok)
-    (out_dir / "timings.json").write_text(json.dumps(report, indent=2))
+        (out_dir / "timings.json").write_text(json.dumps(report, indent=2))
 
 
 if __name__ == "__main__":

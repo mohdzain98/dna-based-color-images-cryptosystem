@@ -3,6 +3,7 @@
 PYTHON ?= .venv/bin/python
 RUNS ?= 5
 IMAGE ?= images/fruits.jpg
+IMAGES ?=
 
 .PHONY: help venv install test lint format precommit stats loc baseline encrypt rust-build rust-test clean
 
@@ -36,10 +37,11 @@ stats:  ## Python vs notebook byte share
 loc:  ## lines of code report (gnost, notebooks, Rust, language bar)
 	$(PYTHON) scripts/loc.py
 
-baseline:  ## capture Python step outputs and timings into baseline/
-	$(PYTHON) scripts/capture_baseline.py --out baseline --runs $(RUNS)
+baseline:  ## capture Python step outputs and timings into baseline/ (IMAGES=... for real images)
+	$(PYTHON) scripts/capture_baseline.py --out baseline --runs $(RUNS) $(if $(IMAGES),--images $(IMAGES))
 	git rev-parse HEAD > baseline/commit.txt
 	$(PYTHON) -m pip freeze > baseline/requirements.lock
+	-sysctl -n machdep.cpu.brand_string > baseline/cpu.txt 2>/dev/null || uname -m > baseline/cpu.txt
 
 encrypt:  ## encrypt IMAGE with the CLI (writes cipher and .key next to it)
 	$(PYTHON) -m src encrypt $(IMAGE)
