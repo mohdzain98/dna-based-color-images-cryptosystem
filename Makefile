@@ -5,15 +5,15 @@ RUNS ?= 5
 IMAGE ?= images/fruits.jpg
 IMAGES ?=
 
-.PHONY: help venv install test lint format precommit stats loc baseline encrypt rust-build rust-bench rust-test clean
+.PHONY: help setup install test lint format precommit stats loc baseline encrypt rust-build rust-bench rust-test clean
 
 help:  ## list targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "} {printf "  %-12s %s\n", $$1, $$2}'
 
-venv:  ## create .venv
-	python3.11 -m venv .venv
+setup:  ## one-time setup: .venv, requirements, pre-commit hook, Rust extension
+	bash scripts/setup_dev.sh
 
-install:  ## install requirements and pre-commit hooks
+install:  ## reinstall requirements and pre-commit hooks into .venv
 	$(PYTHON) -m pip install -r requirements.txt
 	$(PYTHON) -m pre_commit install
 

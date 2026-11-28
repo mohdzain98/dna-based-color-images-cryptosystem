@@ -47,38 +47,17 @@ Reverse of Encryption procedure.
 
 ## Set up and Getting Started
 
-1. Clone the Repository:
+1. Clone the repository and set it up (needs Python 3.10 or 3.11; Rust is optional):
 
    ```bash
    git clone https://github.com/mohdzain98/dna-based-color-images-cryptosystem.git
    cd dna-based-color-images-cryptosystem
-
+   make setup
    ```
 
-2. Create Virtual Environment
+   This creates `.venv`, installs the requirements and the pre-commit hook, and builds the Rust extension when Rust is installed. Run `make help` to see every command.
 
-   ```bash
-   python -m venv venv_name
-
-   ```
-
-3. Install Dependencies
-
-   - Windows
-     ```bash
-     venv/Scripts/activate
-     ```
-   - Linux/Mac
-     ```bash
-     source venv/bin/activate
-     ```
-
-   ```bash
-   pip install -r requirements.txt
-
-   ```
-
-4. Running the cryptosystem
+2. Running the cryptosystem
    - Notebooks: open `notebooks/cryptosystem.ipynb`, select an image from `images/` and run all cells. Results are saved under `outputs/`.
    - Command line:
 
@@ -87,12 +66,12 @@ Reverse of Encryption procedure.
      python -m src decrypt outputs/fruits_cipher.png -k outputs/fruits_cipher.key -o fruits_decrypted.png
      ```
 
-     Add `--backend rust` to either command to use the Rust core (after `make rust-build`).
+     Add `--backend numba` or `--backend rust` to either command for the faster implementations.
 
-5. Running the tests
+3. Running the tests
 
    ```bash
-   pytest
+   make test
    ```
 
 ## Project Structure
@@ -135,17 +114,13 @@ python -m src encrypt images/fruits.jpg --backend rust   # or --backend numba; s
 
 A NumPy/Numba rewrite (`src/numba_cipher.py`, `--backend numba`) gives the same outputs and is the fair comparison for Rust. Full chain, 1024x1024 image, Apple M1:
 
-| | Python | NumPy/Numba | Rust, 1 thread | Rust, 3 threads |
-| :--- | ---: | ---: | ---: | ---: |
-| Encrypt | 102.6 s | 371 ms | 108 ms | 50 ms |
-| Decrypt | 81.1 s | 317 ms | 84 ms | 41 ms |
-| Key setup + encrypt | 113.2 s | 400 ms | | 58 ms |
+|                     |  Python | NumPy/Numba | Rust, 1 thread | Rust, 3 threads |
+| :------------------ | ------: | ----------: | -------------: | --------------: |
+| Encrypt             | 102.6 s |      371 ms |         108 ms |           50 ms |
+| Decrypt             |  81.1 s |      317 ms |          84 ms |           41 ms |
+| Key setup + encrypt | 113.2 s |      400 ms |                |           58 ms |
 
 Most of the gain over the original code comes from leaving pure Python loops (NumPy/Numba is about 270x faster); Rust adds about 3.4x single-threaded and 7x with one thread per colour channel. The Arnold cat map step runs as one precomputed permutation in both rewrites. Per-step timings for all image sizes are in [docs/RUST_BENCHMARKS.md](docs/RUST_BENCHMARKS.md).
-
-## Contributing
-
-Contributions are welcome! Feel free to fork the repo, open issues, and submit pull requests.
 
 ## Acknowledgements
 
@@ -154,3 +129,11 @@ Special thanks to researchers in cryptography whose work inspired this research.
 ## Detailed Outputs
 
 See various metrics output values <a href="https://mohdzain.com/blogs/color-images-cryptosystem" target="_blank" >here</a>
+
+## License and citation
+Code: MIT License. Paper: CC BY-NC-ND 4.0.
+Test images belong to their respective owners.
+
+Bhaya, C., Zain, M. & Singh, A. K. A DNA-based color image cryptosystem
+using chaotic maps, spiral mixing and non-linear binary operator.
+Sci Rep 15, 33813 (2025). https://doi.org/10.1038/s41598-025-04021-4
