@@ -3,6 +3,9 @@
 //! Ported step by step from `src/cryptosystem.py`; every function must match
 //! the Python baseline in `baseline/` byte for byte.
 
+use numpy::ndarray::Zip;
+use numpy::{IntoPyArray, PyArray2, PyReadonlyArray2};
+use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 
 /// The cipher's operator: ((a + 1) * (b + 1) % 257) - 1.
@@ -12,7 +15,23 @@ pub fn op(a: u8, b: u8) -> u8 {
     ((u32::from(a) + 1) * (u32::from(b) + 1) % 257 - 1) as u8
 }
 
+/// Apply `op` element-wise to two arrays of the same shape.
+#[pyfunction]
+fn apply_operator<'py>(
+    py: Python<'py>,
+    a: PyReadonlyArray2<'py, u8>,
+    b: PyReadonlyArray2<'py, u8>,
+) -> PyResult<Bound<'py, PyArray2<u8>>> {
+    let (a, b) = (a.as_array(), b.as_array());
+    if a.dim() != b.dim() {
+        return Err(PyValueError::new_err("shapes differ"));
+    }
+    let out = Zip::from(&a).and(&b).map_collect(|&x, &y| op(x, y));
+    Ok(out.into_pyarray(py))
+}
+
 #[pymodule]
-fn dna_core(_m: &Bound<'_, PyModule>) -> PyResult<()> {
+fn dna_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_function(wrap_pyfunction!(apply_operator, m)?)?;
     Ok(())
 }
