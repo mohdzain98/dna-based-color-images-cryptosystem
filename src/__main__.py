@@ -1,8 +1,8 @@
 """Command line interface: python -m src encrypt|decrypt IMAGE.
 
 Encrypt writes the cipher image and a key file (generated unless --key-file
-is given); decrypt needs the same key file. --backend rust uses the Rust
-extension. Runs headless (Agg backend).
+is given); decrypt needs the same key file. --backend numba or rust use
+the NumPy/Numba or Rust implementation. Runs headless (Agg backend).
 """
 
 import argparse
@@ -29,7 +29,7 @@ def build_parser() -> argparse.ArgumentParser:
         cmd.add_argument("-o", "--output", type=Path, help="output image path")
         cmd.add_argument("-k", "--key-file", type=Path, help="binary key text file")
         cmd.add_argument(
-            "-b", "--backend", choices=("python", "rust"), default="python",
+            "-b", "--backend", choices=("python", "numba", "rust"), default="python",
             help="cipher implementation (rust needs `make rust-build`)",
         )  # fmt: skip
     return parser

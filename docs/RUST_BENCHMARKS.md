@@ -1,6 +1,6 @@
-# Rust port benchmarks
+# Benchmarks: Python, NumPy/Numba and Rust
 
-Timings of the Rust `dna_core` extension against the Python baseline in [`baseline/`](../baseline/README.md). Every Rust step is fed the saved Python input and its output is checked against the saved Python output.
+Three implementations of the same cipher, timed on the same inputs: the original Python code (the [baseline](../baseline/README.md)), a NumPy/Numba rewrite (`src/numba_cipher.py`) and the Rust extension (`rust/`, `dna_core`). Every NumPy/Numba and Rust result is checked against the saved Python output.
 
 All outputs match the Python baseline byte for byte: **yes**.
 
@@ -9,114 +9,117 @@ All outputs match the Python baseline byte for byte: **yes**.
 | Item | Value |
 | :--- | :--- |
 | Machine | macOS 26.5.2 (arm64), Apple M1, on AC power |
-| Python | 3.11.5 |
+| Python | 3.11.5, NumPy 1.25.2, Numba 0.61.2 |
 | Rust build | `maturin develop --release` |
-| Threads | steps: 1; full chains: 1, and 3 (one per channel, rayon) |
-| Runs | median of 5 per measurement |
+| Threads | Python and NumPy/Numba: 1. Rust: 1, and 3 for full chains (one per channel) |
+| Runs | median of 5 after one warm-up call |
 | Python timings | from `baseline/timings.json` (median of 5) |
 
 Times depend on the machine. Compare only results taken on the same machine.
 
-## Full chains (one `dna_core.encrypt` / `decrypt` call, excluding key setup)
+## Full chains
 
-### Encrypt
+Python encrypt is the sum of its 7 step timings; Python decrypt is the measured total minus key setup. *Numba vs Python* is the gain from NumPy and Numba alone; *Rust vs Numba* is the gain Rust adds over that (3 threads where shown).
 
-| Image | Python | Rust 1 thread | Rust 3 threads | Speedup 1 | Speedup 3 |
+### Encrypt (excluding key setup)
+
+| Image | Python | NumPy/Numba | Rust 1 thread | Rust 3 threads | Numba vs Python | Rust vs Numba |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| fruits_256x256 | 6.22 s | 21.4 ms | 9.8 ms | 4.6 ms | 291× | 4.6× |
+| fruits512_512x512 | 24.97 s | 86.4 ms | 37.2 ms | 16.5 ms | 289× | 5.2× |
+| fruits1024_1024x1024 | 102.59 s | 373.1 ms | 151.2 ms | 64.6 ms | 275× | 5.8× |
+
+### Decrypt (excluding key setup)
+
+| Image | Python | NumPy/Numba | Rust 1 thread | Rust 3 threads | Numba vs Python | Rust vs Numba |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| fruits_256x256 | 4.81 s | 19.0 ms | 8.0 ms | 3.8 ms | 253× | 5.0× |
+| fruits512_512x512 | 19.70 s | 73.7 ms | 28.9 ms | 12.9 ms | 267× | 5.7× |
+| fruits1024_1024x1024 | 81.05 s | 319.6 ms | 116.5 ms | 50.9 ms | 254× | 6.3× |
+
+### Key setup
+
+| Image | Python | NumPy/Numba | Rust | Numba vs Python | Rust vs Numba |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| fruits_256x256 | 6.22 s | 10.4 ms | 4.6 ms | 601× | 1,343× |
-| fruits512_512x512 | 24.97 s | 37.4 ms | 16.3 ms | 668× | 1,530× |
-| fruits1024_1024x1024 | 102.59 s | 148.9 ms | 64.1 ms | 689× | 1,601× |
+| fruits_256x256 | 0.57 s | 3.1 ms | 0.6 ms | 180× | 5.5× |
+| fruits512_512x512 | 2.10 s | 9.5 ms | 2.0 ms | 221× | 4.8× |
+| fruits1024_1024x1024 | 8.67 s | 34.5 ms | 7.4 ms | 251× | 4.7× |
 
-### Decrypt
+### Key setup + encrypt (end to end)
 
-| Image | Python | Rust 1 thread | Rust 3 threads | Speedup 1 | Speedup 3 |
+| Image | Python | NumPy/Numba | Rust | Numba vs Python | Rust vs Numba |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| fruits_256x256 | 4.81 s | 7.8 ms | 3.6 ms | 614× | 1,334× |
-| fruits512_512x512 | 19.70 s | 29.1 ms | 13.6 ms | 677× | 1,449× |
-| fruits1024_1024x1024 | 81.05 s | 113.7 ms | 50.5 ms | 713× | 1,604× |
+| fruits_256x256 | 6.84 s | 24.8 ms | 5.2 ms | 275× | 4.8× |
+| fruits512_512x512 | 27.22 s | 95.5 ms | 18.5 ms | 285× | 5.2× |
+| fruits1024_1024x1024 | 113.15 s | 416.0 ms | 96.3 ms | 272× | 4.3× |
 
-Python encrypt is the sum of its 7 step timings; Python decrypt is the measured total minus key setup. With 3 threads each colour channel runs on its own core after inter-channel mixing; the output is identical.
+## Steps (all 3 channels, single thread)
 
-### Key setup (`dna_core.derive_keys` vs `build_params`)
-
-Deriving the IV, rule maps and DSM from the key. Rust reproduces Python's floating-point and Decimal rounding exactly, so all values are identical.
-
-| Image | Python | Rust | Speedup |
-| :--- | ---: | ---: | ---: |
-| fruits_256x256 | 0.57 s | 0.6 ms | 974× |
-| fruits512_512x512 | 2.10 s | 2.0 ms | 1,036× |
-| fruits1024_1024x1024 | 8.67 s | 7.2 ms | 1,200× |
-
-### End to end encryption (key setup + encrypt, 3 threads)
-
-What `encrypt_image(..., backend='rust')` does, against Python's measured total.
-
-| Image | Python | Rust | Speedup |
-| :--- | ---: | ---: | ---: |
-| fruits_256x256 | 6.84 s | 5.0 ms | 1,377× |
-| fruits512_512x512 | 27.22 s | 18.7 ms | 1,459× |
-| fruits1024_1024x1024 | 113.15 s | 71.8 ms | 1,577× |
-
-ACM repeats (N-1)² swaps k times per channel (k = largest prime below half the side, 509 at 1024). Rust turns those swaps into one permutation (k passes by repeated squaring), computed once per image size and applied to each channel as a parallel gather, with identical output. ACM is now 7% of the single-thread Rust encryption at fruits1024_1024x1024.
-
-## Forward steps (all 3 channels)
-
-Python ACM is the existing Numba version; every other Python step is pure Python.
+Python ACM is the original Numba swap loop; every other Python step is pure Python. The baseline timed Python decryption only as a whole, so reverse steps have no Python column.
 
 ### fruits_256x256
 
-| Step | Python | Rust | Speedup |
-| :--- | ---: | ---: | ---: |
-| `inter_mix` | 1.069 s | 0.3 ms | 3,516× |
-| `mix_rows` | 0.537 s | 1.3 ms | 423× |
-| `apply_acm` | 0.244 s | 2.4 ms | 101× |
-| `spiral_mixing` | 2.164 s | 4.9 ms | 441× |
-| `dna_encode` | 0.294 s | 0.6 ms | 462× |
-| `dna_substitute` | 1.730 s | 1.9 ms | 932× |
-| `dna_decode` | 0.187 s | 0.8 ms | 242× |
+| Step | Python | NumPy/Numba | Rust | Numba vs Python | Rust vs Numba |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| `inter_mix` | 1.069 s | 0.9 ms | 0.1 ms | 1,174× | 11× |
+| `mix_rows` | 0.537 s | 0.8 ms | 0.8 ms | 647× | 1.0× |
+| `apply_acm` | 0.244 s | 1.1 ms | 1.3 ms | 228× | 0.8× |
+| `spiral_mixing` | 2.164 s | 4.1 ms | 4.7 ms | 529× | 0.9× |
+| `dna_encode` | 0.294 s | 5.9 ms | 0.6 ms | 50× | 9.5× |
+| `dna_substitute` | 1.730 s | 4.6 ms | 1.8 ms | 376× | 2.6× |
+| `dna_decode` | 0.187 s | 3.8 ms | 0.7 ms | 49× | 5.1× |
+| `rev_substitute` | — | 4.6 ms | 1.8 ms | — | 2.5× |
+| `rev_spiral_mixing` | — | 1.3 ms | 3.3 ms | — | 0.4× |
+| `rev_apply_acm` | — | 1.1 ms | 1.3 ms | — | 0.8× |
+| `rev_mix_rows` | — | 0.2 ms | 0.2 ms | — | 1.2× |
+| `rev_inter_mix` | — | 1.1 ms | 0.1 ms | — | 10.0× |
 
 ### fruits512_512x512
 
-| Step | Python | Rust | Speedup |
-| :--- | ---: | ---: | ---: |
-| `inter_mix` | 4.302 s | 0.3 ms | 12,360× |
-| `mix_rows` | 2.214 s | 3.2 ms | 689× |
-| `apply_acm` | 1.050 s | 2.4 ms | 442× |
-| `spiral_mixing` | 8.681 s | 18.7 ms | 464× |
-| `dna_encode` | 1.079 s | 2.4 ms | 441× |
-| `dna_substitute` | 6.918 s | 7.1 ms | 976× |
-| `dna_decode` | 0.731 s | 3.0 ms | 247× |
+| Step | Python | NumPy/Numba | Rust | Numba vs Python | Rust vs Numba |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| `inter_mix` | 4.302 s | 3.6 ms | 0.3 ms | 1,181× | 10× |
+| `mix_rows` | 2.214 s | 3.4 ms | 3.2 ms | 649× | 1.1× |
+| `apply_acm` | 1.050 s | 5.0 ms | 2.5 ms | 212× | 2.0× |
+| `spiral_mixing` | 8.681 s | 16.6 ms | 18.6 ms | 523× | 0.9× |
+| `dna_encode` | 1.079 s | 23.8 ms | 2.4 ms | 45× | 9.9× |
+| `dna_substitute` | 6.918 s | 18.6 ms | 7.1 ms | 372× | 2.6× |
+| `dna_decode` | 0.731 s | 15.4 ms | 3.0 ms | 47× | 5.2× |
+| `rev_substitute` | — | 18.6 ms | 7.1 ms | — | 2.6× |
+| `rev_spiral_mixing` | — | 5.5 ms | 13.2 ms | — | 0.4× |
+| `rev_apply_acm` | — | 5.2 ms | 2.5 ms | — | 2.1× |
+| `rev_mix_rows` | — | 1.0 ms | 0.8 ms | — | 1.2× |
+| `rev_inter_mix` | — | 4.7 ms | 0.4 ms | — | 10× |
 
 ### fruits1024_1024x1024
 
-| Step | Python | Rust | Speedup |
-| :--- | ---: | ---: | ---: |
-| `inter_mix` | 17.518 s | 1.4 ms | 12,591× |
-| `mix_rows` | 8.828 s | 12.7 ms | 693× |
-| `apply_acm` | 5.580 s | 10.4 ms | 538× |
-| `spiral_mixing` | 35.269 s | 75.2 ms | 469× |
-| `dna_encode` | 4.420 s | 9.8 ms | 452× |
-| `dna_substitute` | 27.951 s | 28.3 ms | 988× |
-| `dna_decode` | 3.028 s | 11.8 ms | 256× |
+| Step | Python | NumPy/Numba | Rust | Numba vs Python | Rust vs Numba |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| `inter_mix` | 17.518 s | 14.6 ms | 1.4 ms | 1,200× | 10× |
+| `mix_rows` | 8.828 s | 13.8 ms | 13.7 ms | 639× | 1.0× |
+| `apply_acm` | 5.580 s | 38.8 ms | 13.3 ms | 144× | 2.9× |
+| `spiral_mixing` | 35.269 s | 67.0 ms | 75.8 ms | 526× | 0.9× |
+| `dna_encode` | 4.420 s | 95.8 ms | 10.0 ms | 46× | 9.6× |
+| `dna_substitute` | 27.951 s | 73.7 ms | 29.1 ms | 379× | 2.5× |
+| `dna_decode` | 3.028 s | 62.5 ms | 11.9 ms | 48× | 5.2× |
+| `rev_substitute` | — | 73.7 ms | 28.2 ms | — | 2.6× |
+| `rev_spiral_mixing` | — | 21.8 ms | 53.4 ms | — | 0.4× |
+| `rev_apply_acm` | — | 40.2 ms | 9.3 ms | — | 4.3× |
+| `rev_mix_rows` | — | 3.8 ms | 3.2 ms | — | 1.2× |
+| `rev_inter_mix` | — | 19.8 ms | 1.8 ms | — | 11× |
 
-## Reverse steps, Rust only (all 3 channels)
+## Numba first call
 
-The baseline timed Python decryption only as a whole, so there is no per-step Python column.
+The first NumPy/Numba encryption in a fresh process took 499.2 ms (fruits_256x256), which includes loading Numba's cached compiled code (or compiling it on the very first run). The tables above exclude it.
 
-| Step | fruits_256x256 | fruits512_512x512 | fruits1024_1024x1024 |
-| :--- | ---: | ---: | ---: |
-| `dna_rev_substitute` | 1.8 ms | 7.0 ms | 28.2 ms |
-| `rev_spiral_mixing` | 3.5 ms | 13.2 ms | 52.5 ms |
-| `rev_apply_acm` | 1.4 ms | 2.4 ms | 8.5 ms |
-| `rev_mix_rows` | 0.2 ms | 0.8 ms | 3.1 ms |
-| `rev_inter_mix` | 0.1 ms | 0.4 ms | 1.8 ms |
+## How to read the results
 
-## How to read the speedups
-
-- Every step except ACM is compared with pure Python loops, so speedups are in the hundreds or thousands.
-- ACM is compared with the existing Numba version, which is already compiled; its large gain comes from the permutation algorithm, not from Rust itself.
-- DNA steps in Python also build lists of strings, which Rust does not need.
-- Rust times include converting arrays between NumPy and Rust.
+- Most of the gain over the original code comes from leaving pure Python loops: NumPy/Numba alone is hundreds of times faster.
+- ACM uses the same idea in both rewrites: its k passes of swaps become one permutation computed once per image size. That algorithm, not the language, is why ACM is fast in both.
+- Rust vs Numba is the language gain: tighter loops, no NumPy temporaries, and 3 threads for the full chain.
+- Python DNA steps also build lists of strings, which neither rewrite needs.
+- All times include converting arrays between NumPy and Rust.
+- Numba is faster than single-thread Rust on `spiral_mixing` (67.0 ms vs 75.8 ms), `rev_spiral_mixing` (21.8 ms vs 53.4 ms) at fruits1024_1024x1024. The Rust spiral port checks every index Python-style through a function pointer; that is the next thing to optimise in Rust.
 
 ## Reproduce
 

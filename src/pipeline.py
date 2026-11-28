@@ -1,8 +1,8 @@
 """High-level encrypt/decrypt entry points built on the cipher classes.
 
 Derives the IV, rule maps and substitution map from a binary key, then runs
-the full encryption or decryption algorithm in Python or in the Rust
-`dna_core` extension. Shared by the CLI, tests and notebooks so the key
+the full encryption or decryption algorithm in pure Python, NumPy/Numba
+(`numba_cipher`) or the Rust `dna_core` extension. Shared by the CLI, tests and notebooks so the key
 schedule lives in one place.
 """
 
@@ -21,7 +21,7 @@ MIN_KEY_BITS = 240  # generateInitials reads the first 240 bits
 MAP_COUNT = 6
 BASE_CODES = {"A": 0, "C": 1, "G": 2, "T": 3}  # Rust's u8 encoding of DNA bases
 
-Backend = Literal["python", "rust"]
+Backend = Literal["python", "numba", "rust"]
 
 
 @dataclass
@@ -92,10 +92,20 @@ def rust_run(
     return getattr(dna_core, direction)(np.ascontiguousarray(image), *keys)
 
 
+def numba_run(
+    direction: Literal["encrypt", "decrypt"], image: NDArray[np.uint8], key: str
+) -> NDArray[np.uint8]:
+    """Run key setup and the cipher with the NumPy/Numba implementation."""
+    from src import numba_cipher
+
+    keys = numba_cipher.derive_keys(key, image.shape[0], image.shape[1])
+    return getattr(numba_cipher, direction)(image, *keys)
+
+
 def check_backend(backend: str) -> None:
     """Raise ValueError for an unknown backend name."""
-    if backend not in ("python", "rust"):
-        raise ValueError(f"Unknown backend {backend!r}; use 'python' or 'rust'.")
+    if backend not in ("python", "numba", "rust"):
+        raise ValueError(f"Unknown backend {backend!r}; use python, numba or rust.")
 
 
 def encrypt_image(
@@ -103,12 +113,14 @@ def encrypt_image(
 ) -> NDArray[np.uint8]:
     """Encrypt a BGR image with the binary `key`.
 
-    Both backends give identical ciphers. The Rust backend also runs key
-    setup in Rust.
+    All backends give identical ciphers; numba and rust also run key setup
+    in their own implementation.
     """
     check_backend(backend)
     if backend == "rust":
         return rust_run("encrypt", image, key)
+    if backend == "numba":
+        return numba_run("encrypt", image, key)
     p = build_params(image, key)
     return Encryption(image).applyEncryption(image, p.IV, p.rm1, p.rm3, p.rm4, p.dsm)
 
@@ -120,5 +132,7 @@ def decrypt_image(
     check_backend(backend)
     if backend == "rust":
         return rust_run("decrypt", cipher, key)
+    if backend == "numba":
+        return numba_run("decrypt", cipher, key)
     p = build_params(cipher, key)
     return Decryption(cipher).applyDecryption(cipher, p.IV, p.rm1, p.rm3, p.rm4, p.dsm)

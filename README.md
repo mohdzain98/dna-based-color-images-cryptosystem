@@ -130,18 +130,18 @@ make rust-build   # build dna_core into .venv (release)
 make rust-test    # Rust unit tests
 make rust-bench   # timings vs the Python baseline
 
-python -m src encrypt images/fruits.jpg --backend rust   # same cipher as the Python backend
+python -m src encrypt images/fruits.jpg --backend rust   # or --backend numba; same cipher
 ```
 
-Full chain, 1024x1024 image, Apple M1:
+A NumPy/Numba rewrite (`src/numba_cipher.py`, `--backend numba`) gives the same outputs and is the fair comparison for Rust. Full chain, 1024x1024 image, Apple M1:
 
-| | Python | Rust, 1 thread | Rust, 3 threads | Speedup |
+| | Python | NumPy/Numba | Rust, 1 thread | Rust, 3 threads |
 | :--- | ---: | ---: | ---: | ---: |
-| Encrypt | 102.6 s | 149 ms | 64 ms | 1,601x |
-| Decrypt | 81.1 s | 114 ms | 51 ms | 1,604x |
-| Key setup + encrypt | 113.2 s | | 72 ms | 1,577x |
+| Encrypt | 102.6 s | 373 ms | 151 ms | 65 ms |
+| Decrypt | 81.1 s | 320 ms | 117 ms | 51 ms |
+| Key setup + encrypt | 113.2 s | 416 ms | | 96 ms |
 
-The Arnold cat map step, which repeats its pixel swaps 509 times at 1024x1024, runs as one precomputed permutation shared by all channels. Per-step timings for all image sizes are in [docs/RUST_BENCHMARKS.md](docs/RUST_BENCHMARKS.md).
+Most of the gain over the original code comes from leaving pure Python loops (NumPy/Numba is about 270x faster); Rust adds about 2.5x single-threaded and 6x with one thread per colour channel. The Arnold cat map step runs as one precomputed permutation in both rewrites. Per-step timings for all image sizes are in [docs/RUST_BENCHMARKS.md](docs/RUST_BENCHMARKS.md).
 
 ## Contributing
 
