@@ -1,0 +1,16 @@
+[package]
+name = "dna_core"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "dna_core"
+crate-type = ["cdylib"]
+
+[dependencies]
+pyo3 = "0.25"
+numpy = "0.25"
+
+[features]
+# maturin turns this on; plain `cargo test` leaves it off so tests can link Python
+extension-module = ["pyo3/extension-module"]
