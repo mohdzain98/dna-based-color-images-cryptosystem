@@ -1,11 +1,14 @@
 //! Python-facing functions: convert NumPy arrays, validate shapes, map errors.
 
-use numpy::ndarray::ArrayView2;
-use numpy::{IntoPyArray, PyArray1, PyArray2, PyReadonlyArray1, PyReadonlyArray2};
+use numpy::ndarray::{stack, ArrayView2, Axis};
+use numpy::{
+    IntoPyArray, PyArray1, PyArray2, PyArray3, PyReadonlyArray1, PyReadonlyArray2, PyReadonlyArray3,
+};
 use pyo3::exceptions::{PyIndexError, PyValueError};
 use pyo3::prelude::*;
 
 use crate::acm::{acm_plane, rev_acm_plane};
+use crate::cipher::{self, CipherFn, Keys};
 use crate::dna;
 use crate::mixing::{inter_mix_planes, mix_rows_plane, rev_inter_mix_planes, rev_mix_rows_plane};
 use crate::operator::{operate, operate_rev};
@@ -219,4 +222,66 @@ pub fn rev_apply_acm<'py>(
     b: PyReadonlyArray2<'py, u8>,
 ) -> PyResult<Planes<'py>> {
     per_plane(py, [r, g, b], rev_acm_plane)
+}
+
+/// Shared body of `encrypt` and `decrypt`: split a BGR image, run `run`,
+/// and merge the r, g, b result back into BGR order like cv2.
+#[allow(clippy::too_many_arguments)]
+fn run_cipher<'py>(
+    py: Python<'py>,
+    image: PyReadonlyArray3<'py, u8>,
+    iv: PyReadonlyArray1<'py, u8>,
+    rm1: PyReadonlyArray2<'py, u8>,
+    rm3: PyReadonlyArray2<'py, u8>,
+    rm4: PyReadonlyArray2<'py, u8>,
+    dsm: PyReadonlyArray1<'py, u8>,
+    run: CipherFn,
+) -> PyResult<Bound<'py, PyArray3<u8>>> {
+    let image = image.as_array();
+    if image.shape()[2] != 3 {
+        return Err(PyValueError::new_err("image must have 3 channels (BGR)"));
+    }
+    let iv: Vec<u8> = iv.as_array().iter().copied().collect();
+    let dsm: Vec<u8> = dsm.as_array().iter().copied().collect();
+    let keys = Keys {
+        iv: &iv,
+        rm1: rm1.as_array(),
+        rm3: rm3.as_array(),
+        rm4: rm4.as_array(),
+        dsm: &dsm,
+    };
+    let channel = |c: usize| image.index_axis(Axis(2), c);
+    let [r, g, b] =
+        run(channel(2), channel(1), channel(0), &keys).map_err(PyValueError::new_err)?;
+    let bgr = stack(Axis(2), &[b.view(), g.view(), r.view()])
+        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+    Ok(bgr.into_pyarray(py))
+}
+
+/// Encrypt a BGR image (as read by cv2) with key-derived inputs from Python.
+#[pyfunction]
+pub fn encrypt<'py>(
+    py: Python<'py>,
+    image: PyReadonlyArray3<'py, u8>,
+    iv: PyReadonlyArray1<'py, u8>,
+    rm1: PyReadonlyArray2<'py, u8>,
+    rm3: PyReadonlyArray2<'py, u8>,
+    rm4: PyReadonlyArray2<'py, u8>,
+    dsm: PyReadonlyArray1<'py, u8>,
+) -> PyResult<Bound<'py, PyArray3<u8>>> {
+    run_cipher(py, image, iv, rm1, rm3, rm4, dsm, cipher::encrypt)
+}
+
+/// Decrypt a BGR cipher image with the same key-derived inputs.
+#[pyfunction]
+pub fn decrypt<'py>(
+    py: Python<'py>,
+    image: PyReadonlyArray3<'py, u8>,
+    iv: PyReadonlyArray1<'py, u8>,
+    rm1: PyReadonlyArray2<'py, u8>,
+    rm3: PyReadonlyArray2<'py, u8>,
+    rm4: PyReadonlyArray2<'py, u8>,
+    dsm: PyReadonlyArray1<'py, u8>,
+) -> PyResult<Bound<'py, PyArray3<u8>>> {
+    run_cipher(py, image, iv, rm1, rm3, rm4, dsm, cipher::decrypt)
 }

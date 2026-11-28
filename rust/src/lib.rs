@@ -6,6 +6,7 @@
 
 mod acm;
 mod bindings;
+mod cipher;
 mod dna;
 mod mixing;
 mod operator;
@@ -29,5 +30,7 @@ fn dna_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(bindings::rev_inter_mix, m)?)?;
     m.add_function(wrap_pyfunction!(bindings::apply_acm, m)?)?;
     m.add_function(wrap_pyfunction!(bindings::rev_apply_acm, m)?)?;
+    m.add_function(wrap_pyfunction!(bindings::encrypt, m)?)?;
+    m.add_function(wrap_pyfunction!(bindings::decrypt, m)?)?;
     Ok(())
 }

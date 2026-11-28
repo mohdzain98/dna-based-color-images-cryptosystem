@@ -265,3 +265,36 @@ def test_acm_matches_python_on_any_shape(shape: tuple[int, int]) -> None:
     expected_rev = Decryption(image).applyRevACM_numba(*planes)
     got_rev = dna_core.rev_apply_acm(*planes)
     assert np.array_equal(np.stack(got_rev), np.stack(expected_rev))
+
+
+def rust_keys(baseline: dict) -> tuple[np.ndarray, ...]:
+    """Key-derived inputs in the form dna_core.encrypt / decrypt take."""
+    rm1, rm3, rm4 = (rule_map(baseline[k]) for k in ("rm1", "rm3", "rm4"))
+    return baseline["iv"].astype(np.uint8), rm1, rm3, rm4, codes(baseline["dsm"])
+
+
+@pytest.mark.skipif(not NPZ_FILES, reason="no baseline/*.npz (run `make baseline`)")
+def test_rust_encrypt_matches_baseline_cipher(baseline: dict) -> None:
+    """One dna_core.encrypt call reproduces the saved Python cipher."""
+    require("encrypt")
+    got = dna_core.encrypt(baseline["image"], *rust_keys(baseline))
+    assert np.array_equal(got, baseline["cipher"])
+
+
+@pytest.mark.skipif(not NPZ_FILES, reason="no baseline/*.npz (run `make baseline`)")
+def test_rust_decrypt_recovers_image(baseline: dict) -> None:
+    """One dna_core.decrypt call turns the saved cipher back into the image."""
+    require("decrypt")
+    got = dna_core.decrypt(baseline["cipher"], *rust_keys(baseline))
+    assert np.array_equal(got, baseline["image"])
+
+
+def test_rust_encrypt_rejects_wrong_channel_count() -> None:
+    """A grayscale-shaped input is rejected instead of misread."""
+    require("encrypt")
+    image = np.zeros((16, 16, 1), np.uint8)
+    rm = np.ones((256, 4), np.uint8)
+    with pytest.raises(ValueError):
+        dna_core.encrypt(
+            image, np.zeros(16, np.uint8), rm, rm, rm, np.zeros(1024, np.uint8)
+        )
