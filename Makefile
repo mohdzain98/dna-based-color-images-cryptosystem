@@ -42,6 +42,7 @@ baseline:  ## capture Python step outputs and timings into baseline/ (IMAGES=...
 	git rev-parse HEAD > baseline/commit.txt
 	$(PYTHON) -m pip freeze > baseline/requirements.lock
 	-sysctl -n machdep.cpu.brand_string > baseline/cpu.txt 2>/dev/null || uname -m > baseline/cpu.txt
+	$(PYTHON) scripts/baseline_report.py --out baseline
 
 encrypt:  ## encrypt IMAGE with the CLI (writes cipher and .key next to it)
 	$(PYTHON) -m src encrypt $(IMAGE)

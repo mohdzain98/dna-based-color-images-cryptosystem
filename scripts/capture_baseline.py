@@ -68,6 +68,13 @@ def run_once(img: np.ndarray, times: dict) -> dict[str, np.ndarray]:
     return out
 
 
+def os_name() -> str:
+    """Return a readable OS name, e.g. 'macOS 15.1 (arm64)'."""
+    mac = platform.mac_ver()[0]
+    name = f"macOS {mac}" if mac else platform.platform(terse=True)
+    return f"{name} ({platform.machine()})"
+
+
 def load_inputs(
     paths: list[str] | None, rng: np.random.Generator
 ) -> list[tuple[str, np.ndarray]]:
@@ -100,7 +107,12 @@ def main() -> None:
     out_dir.mkdir(exist_ok=True)
     rng = np.random.default_rng(0)
     run_once(rng.integers(0, 256, (32, 32, 3), dtype=np.uint8), {})  # JIT warm-up
-    report = {"python": platform.python_version(), "numpy": np.__version__}
+    report = {
+        "python": platform.python_version(),
+        "numpy": np.__version__,
+        "runs": args.runs,
+        "os": os_name(),
+    }
     for name, img in load_inputs(args.images, rng):
         times: dict = {}
         try:
