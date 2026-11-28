@@ -4,7 +4,7 @@
 //! the Python baseline in `baseline/` byte for byte.
 
 use numpy::ndarray::{Array2, ArrayView2, Zip};
-use numpy::{IntoPyArray, PyArray2, PyReadonlyArray2};
+use numpy::{IntoPyArray, PyArray2, PyReadonlyArray1, PyReadonlyArray2};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 
@@ -32,6 +32,20 @@ pub fn inter_mix_planes(
     let gd = operate(g, operate(rd.view(), b).view());
     let bd = operate(b, operate(rd.view(), gd.view()).view());
     (rd, gd, bd)
+}
+
+/// Mix rows: each pixel is combined with the previous output in its row,
+/// and the first pixel of row i with `iv[i]`.
+pub fn mix_rows_plane(image: ArrayView2<u8>, iv: &[u8]) -> Array2<u8> {
+    let mut out = image.to_owned();
+    for (mut row, &seed) in out.rows_mut().into_iter().zip(iv) {
+        let mut prev = seed;
+        for pixel in row.iter_mut() {
+            *pixel = op(*pixel, prev);
+            prev = *pixel;
+        }
+    }
+    out
 }
 
 fn same_shape(arrays: &[ArrayView2<u8>]) -> PyResult<()> {
@@ -77,10 +91,27 @@ fn inter_mix<'py>(
     ))
 }
 
+/// Python entry for step 2: mix_rows(channel, iv) -> channel.
+#[pyfunction]
+fn mix_rows<'py>(
+    py: Python<'py>,
+    channel: PyReadonlyArray2<'py, u8>,
+    iv: PyReadonlyArray1<'py, u8>,
+) -> PyResult<Bound<'py, PyArray2<u8>>> {
+    let channel = channel.as_array();
+    let iv = iv.as_array();
+    if iv.len() < channel.nrows() {
+        return Err(PyValueError::new_err("iv needs one value per row"));
+    }
+    let iv: Vec<u8> = iv.iter().copied().collect();
+    Ok(mix_rows_plane(channel, &iv).into_pyarray(py))
+}
+
 #[pymodule]
 fn dna_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(apply_operator, m)?)?;
     m.add_function(wrap_pyfunction!(inter_mix, m)?)?;
+    m.add_function(wrap_pyfunction!(mix_rows, m)?)?;
     Ok(())
 }
 
