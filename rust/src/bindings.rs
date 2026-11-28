@@ -235,6 +235,7 @@ fn run_cipher<'py>(
     rm3: PyReadonlyArray2<'py, u8>,
     rm4: PyReadonlyArray2<'py, u8>,
     dsm: PyReadonlyArray1<'py, u8>,
+    parallel: bool,
     run: CipherFn,
 ) -> PyResult<Bound<'py, PyArray3<u8>>> {
     let image = image.as_array();
@@ -251,15 +252,21 @@ fn run_cipher<'py>(
         dsm: &dsm,
     };
     let channel = |c: usize| image.index_axis(Axis(2), c);
-    let [r, g, b] =
-        run(channel(2), channel(1), channel(0), &keys).map_err(PyValueError::new_err)?;
+    let (r, g, b) = (channel(2), channel(1), channel(0));
+    // the Rust work needs no Python objects, so other Python threads can run
+    let [r, g, b] = py
+        .allow_threads(|| run(r, g, b, &keys, parallel))
+        .map_err(PyValueError::new_err)?;
     let bgr = stack(Axis(2), &[b.view(), g.view(), r.view()])
         .map_err(|e| PyValueError::new_err(e.to_string()))?;
     Ok(bgr.into_pyarray(py))
 }
 
 /// Encrypt a BGR image (as read by cv2) with key-derived inputs from Python.
+/// `parallel` runs the three channels on separate threads.
 #[pyfunction]
+#[pyo3(signature = (image, iv, rm1, rm3, rm4, dsm, parallel = true))]
+#[allow(clippy::too_many_arguments)] // mirrors Python's key inputs one-to-one
 pub fn encrypt<'py>(
     py: Python<'py>,
     image: PyReadonlyArray3<'py, u8>,
@@ -268,12 +275,15 @@ pub fn encrypt<'py>(
     rm3: PyReadonlyArray2<'py, u8>,
     rm4: PyReadonlyArray2<'py, u8>,
     dsm: PyReadonlyArray1<'py, u8>,
+    parallel: bool,
 ) -> PyResult<Bound<'py, PyArray3<u8>>> {
-    run_cipher(py, image, iv, rm1, rm3, rm4, dsm, cipher::encrypt)
+    run_cipher(py, image, iv, rm1, rm3, rm4, dsm, parallel, cipher::encrypt)
 }
 
 /// Decrypt a BGR cipher image with the same key-derived inputs.
 #[pyfunction]
+#[pyo3(signature = (image, iv, rm1, rm3, rm4, dsm, parallel = true))]
+#[allow(clippy::too_many_arguments)] // mirrors Python's key inputs one-to-one
 pub fn decrypt<'py>(
     py: Python<'py>,
     image: PyReadonlyArray3<'py, u8>,
@@ -282,6 +292,7 @@ pub fn decrypt<'py>(
     rm3: PyReadonlyArray2<'py, u8>,
     rm4: PyReadonlyArray2<'py, u8>,
     dsm: PyReadonlyArray1<'py, u8>,
+    parallel: bool,
 ) -> PyResult<Bound<'py, PyArray3<u8>>> {
-    run_cipher(py, image, iv, rm1, rm3, rm4, dsm, cipher::decrypt)
+    run_cipher(py, image, iv, rm1, rm3, rm4, dsm, parallel, cipher::decrypt)
 }

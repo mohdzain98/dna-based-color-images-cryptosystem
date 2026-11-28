@@ -2,9 +2,11 @@
 //!
 //! Inter-channel mixing is the only step that couples the channels; every
 //! later step (mix rows, ACM, spiral, DNA) runs on each channel on its own.
-//! Key-derived inputs (IV, rule maps, DSM) still come from Python.
+//! Key-derived inputs (IV, rule maps, DSM) still come from Python. With
+//! `parallel`, the per-channel work runs on three threads via rayon.
 
 use numpy::ndarray::{Array2, ArrayView2};
+use rayon::prelude::*;
 
 use crate::acm::{acm_plane, rev_acm_plane};
 use crate::dna;
@@ -25,15 +27,24 @@ pub type Rgb = [Array2<u8>; 3];
 
 /// Signature shared by `encrypt` and `decrypt`.
 pub type CipherFn =
-    fn(ArrayView2<u8>, ArrayView2<u8>, ArrayView2<u8>, &Keys) -> Result<Rgb, String>;
+    fn(ArrayView2<u8>, ArrayView2<u8>, ArrayView2<u8>, &Keys, bool) -> Result<Rgb, String>;
 
-/// Apply a per-channel step to all three planes.
+/// Apply a per-channel step to all three planes, on three threads if `parallel`.
 fn each_channel(
     planes: Rgb,
-    step: impl Fn(Array2<u8>) -> Result<Array2<u8>, String>,
+    parallel: bool,
+    step: impl Fn(Array2<u8>) -> Result<Array2<u8>, String> + Sync,
 ) -> Result<Rgb, String> {
-    let [r, g, b] = planes;
-    Ok([step(r)?, step(g)?, step(b)?])
+    let out: Vec<Array2<u8>> = if parallel {
+        planes
+            .into_par_iter()
+            .map(&step)
+            .collect::<Result<_, _>>()?
+    } else {
+        planes.into_iter().map(&step).collect::<Result<_, _>>()?
+    };
+    out.try_into()
+        .map_err(|_| "expected three channels".to_string())
 }
 
 /// Reshape one value per pixel back into an (h, w) plane.
@@ -49,6 +60,7 @@ pub fn encrypt(
     g: ArrayView2<u8>,
     b: ArrayView2<u8>,
     keys: &Keys,
+    parallel: bool,
 ) -> Result<Rgb, String> {
     let (h, w) = r.dim();
     if g.dim() != (h, w) || b.dim() != (h, w) {
@@ -58,7 +70,7 @@ pub fn encrypt(
         return Err("iv needs one value per row".into());
     }
     let (rd, gd, bd) = inter_mix_planes(r, g, b);
-    each_channel([rd, gd, bd], |plane| {
+    each_channel([rd, gd, bd], parallel, |plane| {
         let plane = mix_rows_plane(plane.view(), keys.iv);
         let plane = acm_plane(plane.view())?;
         let plane = spiral_mixing_plane(plane.view())?;
@@ -74,6 +86,7 @@ pub fn decrypt(
     g: ArrayView2<u8>,
     b: ArrayView2<u8>,
     keys: &Keys,
+    parallel: bool,
 ) -> Result<Rgb, String> {
     let (h, w) = r.dim();
     if g.dim() != (h, w) || b.dim() != (h, w) {
@@ -82,14 +95,18 @@ pub fn decrypt(
     if keys.iv.len() < h {
         return Err("iv needs one value per row".into());
     }
-    let [rd, gd, bd] = each_channel([r.to_owned(), g.to_owned(), b.to_owned()], |plane| {
-        let bases = dna::encode(plane.view(), keys.rm4)?;
-        let bases = dna::rev_substitute(bases.view(), keys.dsm, keys.rm3)?;
-        let plane = to_plane(dna::decode(bases.view(), keys.rm1)?, h, w)?;
-        let plane = rev_spiral_mixing_plane(plane.view())?;
-        let plane = rev_acm_plane(plane.view())?;
-        Ok(rev_mix_rows_plane(plane.view(), keys.iv))
-    })?;
+    let [rd, gd, bd] = each_channel(
+        [r.to_owned(), g.to_owned(), b.to_owned()],
+        parallel,
+        |plane| {
+            let bases = dna::encode(plane.view(), keys.rm4)?;
+            let bases = dna::rev_substitute(bases.view(), keys.dsm, keys.rm3)?;
+            let plane = to_plane(dna::decode(bases.view(), keys.rm1)?, h, w)?;
+            let plane = rev_spiral_mixing_plane(plane.view())?;
+            let plane = rev_acm_plane(plane.view())?;
+            Ok(rev_mix_rows_plane(plane.view(), keys.iv))
+        },
+    )?;
     let (r, g, b) = rev_inter_mix_planes(rd.view(), gd.view(), bd.view());
     Ok([r, g, b])
 }
@@ -141,9 +158,11 @@ mod tests {
         let plane =
             |s: usize| Array2::from_shape_fn((h, w), |(i, j)| ((i * w + j) * s % 256) as u8);
         let (r, g, b) = (plane(1), plane(3), plane(7));
-        let [cr, cg, cb] = encrypt(r.view(), g.view(), b.view(), &keys).unwrap();
+        let [cr, cg, cb] = encrypt(r.view(), g.view(), b.view(), &keys, false).unwrap();
         assert_ne!(cr, r);
-        let back = decrypt(cr.view(), cg.view(), cb.view(), &keys).unwrap();
+        let parallel = encrypt(r.view(), g.view(), b.view(), &keys, true).unwrap();
+        assert_eq!(parallel, [cr.clone(), cg.clone(), cb.clone()]);
+        let back = decrypt(cr.view(), cg.view(), cb.view(), &keys, true).unwrap();
         assert_eq!(back, [r, g, b]);
     }
 
@@ -155,6 +174,6 @@ mod tests {
             ..owned.keys()
         };
         let plane = Array2::<u8>::zeros((16, 16));
-        assert!(encrypt(plane.view(), plane.view(), plane.view(), &keys).is_err());
+        assert!(encrypt(plane.view(), plane.view(), plane.view(), &keys, true).is_err());
     }
 }

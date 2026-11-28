@@ -10,6 +10,7 @@ crate-type = ["cdylib"]
 [dependencies]
 pyo3 = "0.25"
 numpy = "0.25"
+rayon = "1.10"
 
 [features]
 # maturin turns this on; plain `cargo test` leaves it off so tests can link Python
