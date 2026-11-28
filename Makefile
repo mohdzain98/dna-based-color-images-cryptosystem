@@ -51,7 +51,7 @@ rust-build:  ## build the dna_core extension into the venv (release)
 	cd rust && VIRTUAL_ENV=$(abspath .venv) $(abspath .venv)/bin/maturin develop --release
 
 rust-test:  ## run cargo tests
-	cd rust && cargo test
+	cd rust && PYO3_PYTHON=$(abspath $(PYTHON)) cargo test
 
 clean:  ## remove caches and build output
 	rm -rf .pytest_cache .ruff_cache rust/target
