@@ -11,7 +11,7 @@ import cv2
 import numpy as np
 import pytest
 
-from src.cryptosystem import Encryption
+from src.cryptosystem import Decryption, Encryption
 
 dna_core = pytest.importorskip("dna_core", reason="run `make rust-build` first")
 
@@ -53,6 +53,22 @@ def test_apply_operator_matches_python(image: np.ndarray) -> None:
     a, b = rng.integers(0, 256, (2, 32, 32), dtype=np.uint8)
     expected = Encryption(image).applyOperator(a, b)
     assert np.array_equal(dna_core.apply_operator(a, b), expected)
+
+
+def decryption(image: np.ndarray) -> Decryption:
+    """A Python Decryption object to compare the reverse steps against."""
+    return Decryption(image)
+
+
+def test_apply_rev_operator_matches_python_and_inverts(image: np.ndarray) -> None:
+    """The Rust inverse equals Decryption.applyRevOpr and undoes the operator."""
+    require("apply_rev_operator")
+    rng = np.random.default_rng(2)
+    a, b = rng.integers(0, 256, (2, 32, 32), dtype=np.uint8)
+    c = dna_core.apply_operator(a, b)
+    expected = decryption(image).applyRevOpr(c, b)
+    assert np.array_equal(dna_core.apply_rev_operator(c, b), expected)
+    assert np.array_equal(dna_core.apply_rev_operator(c, b), a)
 
 
 def test_apply_operator_rejects_shape_mismatch() -> None:

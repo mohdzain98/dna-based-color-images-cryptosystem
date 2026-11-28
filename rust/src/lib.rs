@@ -15,6 +15,7 @@ use pyo3::prelude::*;
 #[pymodule]
 fn dna_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(bindings::apply_operator, m)?)?;
+    m.add_function(wrap_pyfunction!(bindings::apply_rev_operator, m)?)?;
     m.add_function(wrap_pyfunction!(bindings::inter_mix, m)?)?;
     m.add_function(wrap_pyfunction!(bindings::mix_rows, m)?)?;
     m.add_function(wrap_pyfunction!(bindings::spiral_mixing, m)?)?;

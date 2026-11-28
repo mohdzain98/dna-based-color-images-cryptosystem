@@ -7,7 +7,7 @@ use pyo3::prelude::*;
 
 use crate::dna;
 use crate::mixing::{inter_mix_planes, mix_rows_plane};
-use crate::operator::operate;
+use crate::operator::{operate, operate_rev};
 use crate::spiral::spiral_mixing_plane;
 
 type Planes<'py> = (
@@ -33,6 +33,18 @@ pub fn apply_operator<'py>(
     let (a, b) = (a.as_array(), b.as_array());
     same_shape(&[a, b])?;
     Ok(operate(a, b).into_pyarray(py))
+}
+
+/// Apply the inverse operator element-wise: apply_rev_operator(op(a, b), b) == a.
+#[pyfunction]
+pub fn apply_rev_operator<'py>(
+    py: Python<'py>,
+    c: PyReadonlyArray2<'py, u8>,
+    b: PyReadonlyArray2<'py, u8>,
+) -> PyResult<Bound<'py, PyArray2<u8>>> {
+    let (c, b) = (c.as_array(), b.as_array());
+    same_shape(&[c, b])?;
+    Ok(operate_rev(c, b).into_pyarray(py))
 }
 
 /// Python entry for step 1: inter_mix(r, g, b) -> (rd, gd, bd).
