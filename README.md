@@ -87,6 +87,8 @@ Reverse of Encryption procedure.
      python -m src decrypt outputs/fruits_cipher.png -k outputs/fruits_cipher.key -o fruits_decrypted.png
      ```
 
+     Add `--backend rust` to either command to use the Rust core (after `make rust-build`).
+
 5. Running the tests
 
    ```bash
@@ -121,22 +123,24 @@ Reverse of Encryption procedure.
 
 ## Rust Core
 
-Every cipher step, forward and reverse, is also implemented in Rust (`rust/`, exposed to Python as `dna_core`). Each Rust step is checked against the saved Python output and matches it byte for byte.
+Every cipher step, forward and reverse, is also implemented in Rust (`rust/`, exposed to Python as `dna_core`). Each Rust step is checked against the saved Python output and matches it byte for byte, and one `dna_core.encrypt` / `decrypt` call runs the whole cipher with the three colour channels in parallel.
 
 ```bash
 make rust-build   # build dna_core into .venv (release)
 make rust-test    # Rust unit tests
 make rust-bench   # timings vs the Python baseline
+
+python -m src encrypt images/fruits.jpg --backend rust   # same cipher as the Python backend
 ```
 
 Full chain, 1024x1024 image, Apple M1 (excluding key setup):
 
-| | Python | Rust | Speedup |
-| :--- | ---: | ---: | ---: |
-| Encrypt | 102.6 s | 2.25 s | 46x |
-| Decrypt | 81.1 s | 2.24 s | 36x |
+| | Python | Rust, 1 thread | Rust, 3 threads | Speedup |
+| :--- | ---: | ---: | ---: | ---: |
+| Encrypt | 102.6 s | 2.29 s | 0.82 s | 125x |
+| Decrypt | 81.1 s | 2.24 s | 0.79 s | 102x |
 
-Most of the Rust time is the Arnold cat map step (94%), which Python already ran with Numba. Per-step timings for all image sizes are in [docs/RUST_BENCHMARKS.md](docs/RUST_BENCHMARKS.md).
+Key setup from the key (8.7 s at 1024x1024) still runs in Python and is now most of an end-to-end call. Per-step timings for all image sizes are in [docs/RUST_BENCHMARKS.md](docs/RUST_BENCHMARKS.md).
 
 ## Contributing
 
