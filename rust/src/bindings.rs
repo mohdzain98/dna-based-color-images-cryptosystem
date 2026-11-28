@@ -126,3 +126,17 @@ pub fn dna_decode<'py>(
     let out = dna::decode(bases.as_array(), rm.as_array()).map_err(PyValueError::new_err)?;
     Ok(out.into_pyarray(py))
 }
+
+/// Python entry for reverse step 6: dna_rev_substitute(bases, dsm, rm3).
+#[pyfunction]
+pub fn dna_rev_substitute<'py>(
+    py: Python<'py>,
+    bases: PyReadonlyArray2<'py, u8>,
+    dsm: PyReadonlyArray1<'py, u8>,
+    rm: PyReadonlyArray2<'py, u8>,
+) -> PyResult<Bound<'py, PyArray2<u8>>> {
+    let dsm: Vec<u8> = dsm.as_array().iter().copied().collect();
+    let out = dna::rev_substitute(bases.as_array(), &dsm, rm.as_array())
+        .map_err(PyValueError::new_err)?;
+    Ok(out.into_pyarray(py))
+}

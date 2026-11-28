@@ -26,6 +26,19 @@ const SUBSTITUTION: [[[u8; 4]; 4]; 8] = [
     [[3, 2, 1, 0], [2, 0, 3, 1], [1, 3, 0, 2], [0, 1, 2, 3]],
 ];
 
+/// REV_SUBSTITUTION[rule - 1][dsm base][base] -> base (`revrule1..8`);
+/// undoes SUBSTITUTION for the same rule and key.
+const REV_SUBSTITUTION: [[[u8; 4]; 4]; 8] = [
+    [[0, 1, 2, 3], [2, 0, 3, 1], [1, 3, 0, 2], [3, 2, 1, 0]],
+    [[0, 1, 2, 3], [2, 0, 3, 1], [1, 3, 0, 2], [3, 2, 1, 0]],
+    [[1, 3, 0, 2], [0, 1, 2, 3], [3, 2, 1, 0], [2, 0, 3, 1]],
+    [[2, 0, 3, 1], [3, 2, 1, 0], [0, 1, 2, 3], [1, 3, 0, 2]],
+    [[1, 3, 0, 2], [0, 1, 2, 3], [3, 2, 1, 0], [2, 0, 3, 1]],
+    [[2, 0, 3, 1], [3, 2, 1, 0], [0, 1, 2, 3], [1, 3, 0, 2]],
+    [[3, 2, 1, 0], [1, 3, 0, 2], [2, 0, 3, 1], [0, 1, 2, 3]],
+    [[3, 2, 1, 0], [1, 3, 0, 2], [2, 0, 3, 1], [0, 1, 2, 3]],
+];
+
 /// DECODING[rule - 1][base] -> two bits (`rule1..8` dictionaries).
 const DECODING: [[u8; 4]; 8] = [
     [0, 1, 2, 3],
@@ -87,6 +100,25 @@ pub fn substitute(
     dsm: &[u8],
     rm: ArrayView2<u8>,
 ) -> Result<Array2<u8>, String> {
+    substitute_with(&SUBSTITUTION, encoded, dsm, rm)
+}
+
+/// Reverse of step 6 (`Decryption.rSubstitution`): same keys, inverse table.
+pub fn rev_substitute(
+    substituted: ArrayView2<u8>,
+    dsm: &[u8],
+    rm: ArrayView2<u8>,
+) -> Result<Array2<u8>, String> {
+    substitute_with(&REV_SUBSTITUTION, substituted, dsm, rm)
+}
+
+/// Shared lookup loop for forward and reverse substitution.
+fn substitute_with(
+    table: &[[[u8; 4]; 4]; 8],
+    encoded: ArrayView2<u8>,
+    dsm: &[u8],
+    rm: ArrayView2<u8>,
+) -> Result<Array2<u8>, String> {
     let pixels = encoded.nrows();
     check_rows("encoded image", encoded, pixels)?;
     check_rows("rule map", rm, pixels)?;
@@ -102,7 +134,7 @@ pub fn substitute(
         for k in 0..4 {
             let rule = rule_index(rm[[p, k]])?;
             let key = base_index(dsm[p * 4 + k])?;
-            out[[p, k]] = SUBSTITUTION[rule][key][base_index(encoded[[p, k]])?];
+            out[[p, k]] = table[rule][key][base_index(encoded[[p, k]])?];
         }
     }
     Ok(out)
@@ -150,6 +182,20 @@ mod tests {
             array![[3u8, 3, 3, 3]].view(),
         );
         assert_eq!(out.unwrap(), array![[0u8, 0, 0, 0]]);
+    }
+
+    #[test]
+    fn rev_substitute_undoes_substitute_for_every_rule_and_key() {
+        for rule in 1..=8u8 {
+            for key in 0..4u8 {
+                let bases = array![[0u8, 1, 2, 3]];
+                let rm = array![[rule; 4]];
+                let dsm = [key; 4];
+                let sub = substitute(bases.view(), &dsm, rm.view()).unwrap();
+                let back = rev_substitute(sub.view(), &dsm, rm.view()).unwrap();
+                assert_eq!(back, bases);
+            }
+        }
     }
 
     #[test]

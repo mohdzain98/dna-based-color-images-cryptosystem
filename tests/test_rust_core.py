@@ -149,3 +149,21 @@ def test_spiral_mixing_matches_python_on_any_shape(
             dna_core.spiral_mixing(mat)
         return
     assert np.array_equal(dna_core.spiral_mixing(mat), expected)
+
+
+@pytest.mark.skipif(not NPZ_FILES, reason="no baseline/*.npz (run `make baseline`)")
+class TestReverseAgainstBaseline:
+    """Reverse steps: each must undo its forward step and match Python."""
+
+    def test_dna_rev_substitute(self, image: np.ndarray, baseline: dict) -> None:
+        """Undoes 6_substitution back to 5_encoding; matches rSubstitution."""
+        require("dna_rev_substitute")
+        dsm, rm3 = codes(baseline["dsm"]), rule_map(baseline["rm3"])
+        subst = codes(baseline["6_substitution"])
+        got = np.stack([dna_core.dna_rev_substitute(s, dsm, rm3) for s in subst])
+        assert np.array_equal(got, codes(baseline["5_encoding"]))
+        head = baseline["6_substitution"][0][:256]  # Python is slow; check a slice
+        expected = decryption(image).rSubstitution(
+            head, baseline["dsm"], baseline["rm3"]
+        )
+        assert np.array_equal(got[0][:256], codes(np.array(expected)))
