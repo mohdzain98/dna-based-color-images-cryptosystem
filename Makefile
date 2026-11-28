@@ -5,7 +5,7 @@ RUNS ?= 5
 IMAGE ?= images/fruits.jpg
 IMAGES ?=
 
-.PHONY: help venv install test lint format precommit stats loc baseline encrypt rust-build rust-test clean
+.PHONY: help venv install test lint format precommit stats loc baseline encrypt rust-build rust-bench rust-test clean
 
 help:  ## list targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "} {printf "  %-12s %s\n", $$1, $$2}'
@@ -49,6 +49,9 @@ encrypt:  ## encrypt IMAGE with the CLI (writes cipher and .key next to it)
 
 rust-build:  ## build the dna_core extension into the venv (release)
 	cd rust && VIRTUAL_ENV=$(abspath .venv) $(abspath .venv)/bin/maturin develop --release
+
+rust-bench:  ## time Rust steps vs the baseline; writes docs/RUST_BENCHMARKS.md
+	$(PYTHON) scripts/rust_benchmark.py --runs $(RUNS)
 
 rust-test:  ## run cargo tests
 	cd rust && PYO3_PYTHON=$(abspath $(PYTHON)) cargo test
