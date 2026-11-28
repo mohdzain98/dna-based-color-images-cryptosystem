@@ -1,0 +1,55 @@
+# Common tasks. Override the interpreter with: make test PYTHON=python3
+
+PYTHON ?= .venv/bin/python
+RUNS ?= 5
+IMAGE ?= images/fruits.jpg
+
+.PHONY: help venv install test lint format precommit stats loc baseline encrypt rust-build rust-test clean
+
+help:  ## list targets
+	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "} {printf "  %-12s %s\n", $$1, $$2}'
+
+venv:  ## create .venv
+	python3.11 -m venv .venv
+
+install:  ## install requirements and pre-commit hooks
+	$(PYTHON) -m pip install -r requirements.txt
+	$(PYTHON) -m pre_commit install
+
+test:  ## run pytest
+	$(PYTHON) -m pytest
+
+lint:  ## ruff and black check
+	$(PYTHON) -m ruff check .
+	$(PYTHON) -m black --check src tests scripts
+
+format:  ## ruff fix and black format
+	$(PYTHON) -m ruff check --fix .
+	$(PYTHON) -m black src tests scripts
+
+precommit:  ## run all pre-commit hooks on all files
+	$(PYTHON) -m pre_commit run --all-files
+
+stats:  ## Python vs notebook byte share
+	$(PYTHON) scripts/lang_stats.py
+
+loc:  ## lines of code report (gnost, notebooks, Rust, language bar)
+	$(PYTHON) scripts/loc.py
+
+baseline:  ## capture Python step outputs and timings into baseline/
+	$(PYTHON) scripts/capture_baseline.py --out baseline --runs $(RUNS)
+	git rev-parse HEAD > baseline/commit.txt
+	$(PYTHON) -m pip freeze > baseline/requirements.lock
+
+encrypt:  ## encrypt IMAGE with the CLI (writes cipher and .key next to it)
+	$(PYTHON) -m src encrypt $(IMAGE)
+
+rust-build:  ## build the dna_core extension into the venv (release)
+	cd rust && VIRTUAL_ENV=$(abspath .venv) $(abspath .venv)/bin/maturin develop --release
+
+rust-test:  ## run cargo tests
+	cd rust && cargo test
+
+clean:  ## remove caches and build output
+	rm -rf .pytest_cache .ruff_cache rust/target
+	find . -name __pycache__ -type d -not -path "./.venv/*" -prune -exec rm -rf {} +

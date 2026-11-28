@@ -8,3 +8,5 @@ docs
 logs/
 .pytest_cache/
 .ruff_cache/
+
+rust/target/
