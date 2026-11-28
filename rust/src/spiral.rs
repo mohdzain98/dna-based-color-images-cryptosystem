@@ -119,3 +119,37 @@ pub fn spiral_mixing_plane(mat: ArrayView2<u8>) -> Result<Array2<u8>, String> {
 
     Ok(m)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use numpy::ndarray::Array2;
+
+    #[test]
+    fn py_index_wraps_negative_and_rejects_out_of_range() {
+        assert_eq!(py_index(-1, 4), Ok(3));
+        assert_eq!(py_index(3, 4), Ok(3));
+        assert!(py_index(4, 4).is_err());
+        assert!(py_index(-5, 4).is_err());
+    }
+
+    #[test]
+    fn odd_rows_fail_like_python() {
+        let m = Array2::<u8>::zeros((7, 8));
+        assert!(spiral_mixing_plane(m.view()).is_err());
+    }
+
+    #[test]
+    fn even_shapes_keep_shape_and_change_pixels() {
+        let m = Array2::from_shape_fn((6, 10), |(i, j)| (i * 10 + j) as u8);
+        let out = spiral_mixing_plane(m.view()).unwrap();
+        assert_eq!(out.dim(), (6, 10));
+        assert_ne!(out, m);
+    }
+
+    #[test]
+    fn too_small_is_rejected() {
+        let m = Array2::<u8>::zeros((1, 4));
+        assert!(spiral_mixing_plane(m.view()).is_err());
+    }
+}
