@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite the paper below."
+title: "DNA based color image cryptosystem"
+license: MIT
+authors:
+  - family-names: "Zain"
+    given-names: "Mohd"
+preferred-citation:
+  type: article
+  title: "A DNA-based color image cryptosystem using chaotic maps, spiral mixing and non-linear binary operator"
+  authors:
+    - family-names: "Bhaya"
+      given-names: "Chiranjeev"
+    - family-names: "Zain"
+      given-names: "Mohd"
+    - family-names: "Singh"
+      given-names: "Abhay Kumar"
+  journal: "Scientific Reports"
+  volume: 15
+  start: "33813"
+  year: 2025
+  doi: "10.1038/s41598-025-04021-4"
