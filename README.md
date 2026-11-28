@@ -107,12 +107,36 @@ Reverse of Encryption procedure.
 │       ├── nist.py            # NIST SP 800-22 randomness tests
 │       ├── chaos.py           # 2D-MCCM bifurcation, phase, Lyapunov
 │       └── performance.py     # encryption speed and cycles per byte
+├── rust/                      # dna_core: Rust port of the cipher steps (PyO3 + maturin)
+│   └── src/                   # operator, mixing, acm, spiral, dna, bindings
 ├── notebooks/                 # experiments and result generation
-├── tests/                     # pytest suite
-├── scripts/lang_stats.py      # Python vs notebook share of the repo
+├── tests/                     # pytest suite (incl. Rust vs Python checks)
+├── scripts/                   # baseline capture, benchmarks, LOC and language stats
+├── baseline/                  # Python reference timings (outputs .npz kept local)
+├── docs/RUST_BENCHMARKS.md    # detailed Rust vs Python timings
 ├── images/  outputs/
+├── Makefile                   # make help lists all tasks
 └── pyproject.toml
 ```
+
+## Rust Core
+
+Every cipher step, forward and reverse, is also implemented in Rust (`rust/`, exposed to Python as `dna_core`). Each Rust step is checked against the saved Python output and matches it byte for byte.
+
+```bash
+make rust-build   # build dna_core into .venv (release)
+make rust-test    # Rust unit tests
+make rust-bench   # timings vs the Python baseline
+```
+
+Full chain, 1024x1024 image, Apple M1 (excluding key setup):
+
+| | Python | Rust | Speedup |
+| :--- | ---: | ---: | ---: |
+| Encrypt | 102.6 s | 2.25 s | 46x |
+| Decrypt | 81.1 s | 2.24 s | 36x |
+
+Most of the Rust time is the Arnold cat map step (94%), which Python already ran with Numba. Per-step timings for all image sizes are in [docs/RUST_BENCHMARKS.md](docs/RUST_BENCHMARKS.md).
 
 ## Contributing
 
