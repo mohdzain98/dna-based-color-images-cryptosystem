@@ -133,14 +133,15 @@ make rust-bench   # timings vs the Python baseline
 python -m src encrypt images/fruits.jpg --backend rust   # same cipher as the Python backend
 ```
 
-Full chain, 1024x1024 image, Apple M1 (excluding key setup):
+Full chain, 1024x1024 image, Apple M1:
 
 | | Python | Rust, 1 thread | Rust, 3 threads | Speedup |
 | :--- | ---: | ---: | ---: | ---: |
-| Encrypt | 102.6 s | 2.29 s | 0.82 s | 125x |
-| Decrypt | 81.1 s | 2.24 s | 0.79 s | 102x |
+| Encrypt | 102.6 s | 149 ms | 64 ms | 1,601x |
+| Decrypt | 81.1 s | 114 ms | 51 ms | 1,604x |
+| Key setup + encrypt | 113.2 s | | 72 ms | 1,577x |
 
-Key setup is ported too (7.7 ms vs 8.7 s in Python), so end to end, key plus encryption, takes 0.81 s against 113 s in Python (140x). Per-step timings for all image sizes are in [docs/RUST_BENCHMARKS.md](docs/RUST_BENCHMARKS.md).
+The Arnold cat map step, which repeats its pixel swaps 509 times at 1024x1024, runs as one precomputed permutation shared by all channels. Per-step timings for all image sizes are in [docs/RUST_BENCHMARKS.md](docs/RUST_BENCHMARKS.md).
 
 ## Contributing
 

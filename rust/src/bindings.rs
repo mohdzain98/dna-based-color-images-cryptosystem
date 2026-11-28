@@ -7,7 +7,7 @@ use numpy::{
 use pyo3::exceptions::{PyIndexError, PyValueError};
 use pyo3::prelude::*;
 
-use crate::acm::{acm_plane, rev_acm_plane};
+use crate::acm::acm_planes;
 use crate::cipher::{self, CipherFn, Keys};
 use crate::dna;
 use crate::keys;
@@ -186,20 +186,17 @@ pub fn rev_inter_mix<'py>(
     Ok((r.into_pyarray(py), g.into_pyarray(py), b.into_pyarray(py)))
 }
 
-/// Run a per-plane step on all three channels after checking their shapes.
-fn per_plane<'py>(
+/// Run ACM (or its reverse) on three planes with one shared permutation.
+fn acm_binding<'py>(
     py: Python<'py>,
     planes: [PyReadonlyArray2<'py, u8>; 3],
-    step: fn(ArrayView2<u8>) -> Result<numpy::ndarray::Array2<u8>, String>,
+    reverse: bool,
 ) -> PyResult<Planes<'py>> {
     let views = planes.each_ref().map(|p| p.as_array());
     same_shape(&views)?;
-    let [r, g, b] = views.map(step);
-    let (r, g, b) = (
-        r.map_err(PyValueError::new_err)?,
-        g.map_err(PyValueError::new_err)?,
-        b.map_err(PyValueError::new_err)?,
-    );
+    let [r, g, b] = py
+        .allow_threads(|| acm_planes(views, reverse))
+        .map_err(PyValueError::new_err)?;
     Ok((r.into_pyarray(py), g.into_pyarray(py), b.into_pyarray(py)))
 }
 
@@ -211,7 +208,7 @@ pub fn apply_acm<'py>(
     g: PyReadonlyArray2<'py, u8>,
     b: PyReadonlyArray2<'py, u8>,
 ) -> PyResult<Planes<'py>> {
-    per_plane(py, [r, g, b], acm_plane)
+    acm_binding(py, [r, g, b], false)
 }
 
 /// Python entry for reverse step 3: rev_apply_acm(r, g, b) -> (r, g, b).
@@ -222,7 +219,7 @@ pub fn rev_apply_acm<'py>(
     g: PyReadonlyArray2<'py, u8>,
     b: PyReadonlyArray2<'py, u8>,
 ) -> PyResult<Planes<'py>> {
-    per_plane(py, [r, g, b], rev_acm_plane)
+    acm_binding(py, [r, g, b], true)
 }
 
 /// Shared body of `encrypt` and `decrypt`: split a BGR image, run `run`,

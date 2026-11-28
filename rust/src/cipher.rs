@@ -8,7 +8,7 @@
 use numpy::ndarray::{Array2, ArrayView2};
 use rayon::prelude::*;
 
-use crate::acm::{acm_plane, rev_acm_plane};
+use crate::acm::{apply_permutation, permutation};
 use crate::dna;
 use crate::mixing::{inter_mix_planes, mix_rows_plane, rev_inter_mix_planes, rev_mix_rows_plane};
 use crate::spiral::{rev_spiral_mixing_plane, spiral_mixing_plane};
@@ -69,10 +69,11 @@ pub fn encrypt(
     if keys.iv.len() < h {
         return Err("iv needs one value per row".into());
     }
+    let acm = permutation(h, w, false)?; // depends only on the size; shared by all channels
     let (rd, gd, bd) = inter_mix_planes(r, g, b);
     each_channel([rd, gd, bd], parallel, |plane| {
         let plane = mix_rows_plane(plane.view(), keys.iv);
-        let plane = acm_plane(plane.view())?;
+        let plane = apply_permutation(plane.view(), &acm)?;
         let plane = spiral_mixing_plane(plane.view())?;
         let bases = dna::encode(plane.view(), keys.rm1)?;
         let bases = dna::substitute(bases.view(), keys.dsm, keys.rm3)?;
@@ -95,6 +96,7 @@ pub fn decrypt(
     if keys.iv.len() < h {
         return Err("iv needs one value per row".into());
     }
+    let acm = permutation(h, w, true)?;
     let [rd, gd, bd] = each_channel(
         [r.to_owned(), g.to_owned(), b.to_owned()],
         parallel,
@@ -103,7 +105,7 @@ pub fn decrypt(
             let bases = dna::rev_substitute(bases.view(), keys.dsm, keys.rm3)?;
             let plane = to_plane(dna::decode(bases.view(), keys.rm1)?, h, w)?;
             let plane = rev_spiral_mixing_plane(plane.view())?;
-            let plane = rev_acm_plane(plane.view())?;
+            let plane = apply_permutation(plane.view(), &acm)?;
             Ok(rev_mix_rows_plane(plane.view(), keys.iv))
         },
     )?;

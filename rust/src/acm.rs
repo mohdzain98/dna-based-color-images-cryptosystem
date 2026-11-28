@@ -6,8 +6,13 @@
 //! swapped with the cat-map target ((2a + b) % N, (a + b) % N), k times.
 //! Like the Python code, targets are not offset by the square's origin, and
 //! the reverse visits the squares in the same order as the forward.
+//!
+//! Instead of performing k x (N-1)^2 swaps per channel, the swaps are turned
+//! into one permutation (k passes by repeated squaring), computed once per
+//! image size and applied to each channel as a parallel gather.
 
 use numpy::ndarray::{Array2, ArrayView2};
+use rayon::prelude::*;
 
 /// Python's `is_prime` (6k ± 1 trial division).
 fn is_prime(n: usize) -> bool {
@@ -85,41 +90,155 @@ fn geometry(m: usize, n: usize) -> Result<Geometry, String> {
     Ok(Geometry { side, k, origins })
 }
 
-/// Shuffle one plane in place; `reverse` walks each square backwards.
-fn shuffle(image: ArrayView2<u8>, reverse: bool) -> Result<Array2<u8>, String> {
-    let (m, n) = image.dim();
-    let Geometry { side, k, origins } = geometry(m, n)?;
-    let mut out = image.as_standard_layout().into_owned();
-    let px = out.as_slice_mut().expect("standard layout is contiguous");
-    let target = |a: usize, b: usize| ((2 * a + b) % side) * n + (a + b) % side;
+/// Gather: out[pos] = data[perm[pos]], in parallel.
+fn gather<T: Copy + Send + Sync>(data: &[T], perm: &[u32]) -> Vec<T> {
+    perm.par_iter().map(|&p| data[p as usize]).collect()
+}
 
-    for (x0, y0) in origins {
-        for _ in 0..k {
-            for step_a in 0..side - 1 {
-                let a = if reverse { side - 2 - step_a } else { step_a };
-                for step_b in 0..side - 1 {
-                    let b = if reverse { side - 2 - step_b } else { step_b };
-                    px.swap((x0 + a) * n + (y0 + b), target(a, b));
-                }
-            }
+/// The permutation one pass of swaps over a square applies: after the pass,
+/// position `pos` holds the value that was at `pass[pos]`.
+fn one_pass(m: usize, n: usize, side: usize, origin: (usize, usize), reverse: bool) -> Vec<u32> {
+    let mut pass: Vec<u32> = (0..(m * n) as u32).collect();
+    let (x0, y0) = origin;
+    for step_a in 0..side - 1 {
+        let a = if reverse { side - 2 - step_a } else { step_a };
+        for step_b in 0..side - 1 {
+            let b = if reverse { side - 2 - step_b } else { step_b };
+            let target = ((2 * a + b) % side) * n + (a + b) % side;
+            pass.swap((x0 + a) * n + (y0 + b), target);
         }
     }
-    Ok(out)
+    pass
+}
+
+/// `pass` applied `k` times, by repeated squaring: O(log k) parallel gathers.
+fn power(pass: Vec<u32>, mut k: usize) -> Vec<u32> {
+    let mut result: Vec<u32> = (0..pass.len() as u32).collect();
+    let mut base = pass;
+    while k > 0 {
+        if k & 1 == 1 {
+            result = gather(&result, &base);
+        }
+        k >>= 1;
+        if k > 0 {
+            base = gather(&base, &base);
+        }
+    }
+    result
+}
+
+/// The whole ACM step for an m x n image as one gather permutation.
+///
+/// Every swap moves positions, never inspects values, so k passes over each
+/// square compose into a single permutation that depends only on the size.
+/// Squares are applied in the Python order for both directions.
+pub fn permutation(m: usize, n: usize, reverse: bool) -> Result<Vec<u32>, String> {
+    let Geometry { side, k, origins } = geometry(m, n)?;
+    if m * n > u32::MAX as usize {
+        return Err("image too large for ACM".into());
+    }
+    let mut total: Vec<u32> = (0..(m * n) as u32).collect();
+    for origin in origins {
+        let square = power(one_pass(m, n, side, origin, reverse), k);
+        total = gather(&total, &square);
+    }
+    Ok(total)
+}
+
+/// Apply a permutation from `permutation` to one plane.
+pub fn apply_permutation(image: ArrayView2<u8>, perm: &[u32]) -> Result<Array2<u8>, String> {
+    if image.len() != perm.len() {
+        return Err("permutation does not match the image size".into());
+    }
+    let image = image.as_standard_layout();
+    let pixels = image.as_slice().expect("standard layout is contiguous");
+    Array2::from_shape_vec(image.dim(), gather(pixels, perm)).map_err(|e| e.to_string())
+}
+
+/// ACM over three same-shaped planes, sharing one permutation.
+pub fn acm_planes(planes: [ArrayView2<u8>; 3], reverse: bool) -> Result<[Array2<u8>; 3], String> {
+    let (m, n) = planes[0].dim();
+    if planes.iter().any(|p| p.dim() != (m, n)) {
+        return Err("channels must have the same shape".into());
+    }
+    let perm = permutation(m, n, reverse)?;
+    let [r, g, b] = planes.map(|p| apply_permutation(p, &perm));
+    Ok([r?, g?, b?])
 }
 
 /// Step 3: Arnold cat map shuffle of one plane (`applyACM_numba`).
-pub fn acm_plane(image: ArrayView2<u8>) -> Result<Array2<u8>, String> {
-    shuffle(image, false)
+#[cfg(test)]
+fn acm_plane(image: ArrayView2<u8>) -> Result<Array2<u8>, String> {
+    let (m, n) = image.dim();
+    apply_permutation(image, &permutation(m, n, false)?)
 }
 
 /// Reverse of step 3 (`applyRevACM_numba`): replays the swaps backwards.
-pub fn rev_acm_plane(image: ArrayView2<u8>) -> Result<Array2<u8>, String> {
-    shuffle(image, true)
+#[cfg(test)]
+fn rev_acm_plane(image: ArrayView2<u8>) -> Result<Array2<u8>, String> {
+    let (m, n) = image.dim();
+    apply_permutation(image, &permutation(m, n, true)?)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The original swap loop, kept to prove the permutation gives the same result.
+    fn reference_shuffle(image: ArrayView2<u8>, reverse: bool) -> Array2<u8> {
+        let (m, n) = image.dim();
+        let Geometry { side, k, origins } = geometry(m, n).unwrap();
+        let mut out = image.as_standard_layout().into_owned();
+        let px = out.as_slice_mut().unwrap();
+        for (x0, y0) in origins {
+            for _ in 0..k {
+                for step_a in 0..side - 1 {
+                    let a = if reverse { side - 2 - step_a } else { step_a };
+                    for step_b in 0..side - 1 {
+                        let b = if reverse { side - 2 - step_b } else { step_b };
+                        let target = ((2 * a + b) % side) * n + (a + b) % side;
+                        px.swap((x0 + a) * n + (y0 + b), target);
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn permutation_matches_swap_loop_on_many_shapes() {
+        for (m, n) in [
+            (8, 8),
+            (16, 16),
+            (16, 24),
+            (24, 16),
+            (12, 40),
+            (40, 12),
+            (64, 64),
+            (30, 31),
+        ] {
+            let image = Array2::from_shape_fn((m, n), |(i, j)| ((i * 131 + j * 17) % 256) as u8);
+            if geometry(m, n).is_err() {
+                assert!(
+                    acm_plane(image.view()).is_err(),
+                    "{m}x{n} should be rejected"
+                );
+                continue;
+            }
+            for reverse in [false, true] {
+                let fast = if reverse {
+                    rev_acm_plane(image.view())
+                } else {
+                    acm_plane(image.view())
+                };
+                assert_eq!(
+                    fast.unwrap(),
+                    reference_shuffle(image.view(), reverse),
+                    "{m}x{n} reverse={reverse}"
+                );
+            }
+        }
+    }
 
     #[test]
     fn primes_match_python_helpers() {

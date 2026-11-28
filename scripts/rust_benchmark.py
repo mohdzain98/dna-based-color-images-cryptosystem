@@ -281,9 +281,11 @@ def render(report: dict, python: dict) -> str:
         "### End to end encryption (key setup + encrypt, 3 threads)",
         "What `encrypt_image(..., backend='rust')` does, against Python's measured total.",
         table(["Image", "Python", "Rust", "Speedup"], e2e_rows),
-        f"ACM is {acm_share:.0%} of the single-thread Rust encryption at {largest}: it repeats "
-        "its swaps k times (k = largest prime below half the side, 509 at 1024), so "
-        "it is the step to optimise next.",
+        "ACM repeats (N-1)² swaps k times per channel (k = largest prime below "
+        "half the side, 509 at 1024). Rust turns those swaps into one permutation "
+        "(k passes by repeated squaring), computed once per image size and applied "
+        "to each channel as a parallel gather, with identical output. ACM is now "
+        f"{acm_share:.0%} of the single-thread Rust encryption at {largest}.",
         "## Forward steps (all 3 channels)",
         "Python ACM is the existing Numba version; every other Python step is pure Python.",
         *forward_tables,
@@ -293,8 +295,8 @@ def render(report: dict, python: dict) -> str:
         "## How to read the speedups",
         "- Every step except ACM is compared with pure Python loops, so speedups are "
         "in the hundreds or thousands.\n"
-        "- ACM is compared with the existing Numba version, which is already compiled, "
-        "so the gain there is a few times, not hundreds.\n"
+        "- ACM is compared with the existing Numba version, which is already compiled; "
+        "its large gain comes from the permutation algorithm, not from Rust itself.\n"
         "- DNA steps in Python also build lists of strings, which Rust does not need.\n"
         "- Rust times include converting arrays between NumPy and Rust.",
         "## Reproduce",
