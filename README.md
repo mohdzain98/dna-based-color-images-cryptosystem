@@ -123,7 +123,7 @@ Reverse of Encryption procedure.
 
 ## Rust Core
 
-Every cipher step, forward and reverse, is also implemented in Rust (`rust/`, exposed to Python as `dna_core`). Each Rust step is checked against the saved Python output and matches it byte for byte, and one `dna_core.encrypt` / `decrypt` call runs the whole cipher with the three colour channels in parallel.
+Key setup and every cipher step, forward and reverse, are also implemented in Rust (`rust/`, exposed to Python as `dna_core`). Each Rust step is checked against the saved Python output and matches it byte for byte, and one `dna_core.encrypt` / `decrypt` call runs the whole cipher with the three colour channels in parallel.
 
 ```bash
 make rust-build   # build dna_core into .venv (release)
@@ -140,7 +140,7 @@ Full chain, 1024x1024 image, Apple M1 (excluding key setup):
 | Encrypt | 102.6 s | 2.29 s | 0.82 s | 125x |
 | Decrypt | 81.1 s | 2.24 s | 0.79 s | 102x |
 
-Key setup from the key (8.7 s at 1024x1024) still runs in Python and is now most of an end-to-end call. Per-step timings for all image sizes are in [docs/RUST_BENCHMARKS.md](docs/RUST_BENCHMARKS.md).
+Key setup is ported too (7.7 ms vs 8.7 s in Python), so end to end, key plus encryption, takes 0.81 s against 113 s in Python (140x). Per-step timings for all image sizes are in [docs/RUST_BENCHMARKS.md](docs/RUST_BENCHMARKS.md).
 
 ## Contributing
 

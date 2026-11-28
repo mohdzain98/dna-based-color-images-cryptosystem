@@ -20,6 +20,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 BASES = np.array(list("ACGT"))
+BASELINE_KEY = "10" * 128  # fixed key used by capture_baseline.py
 PY_STEPS = {  # Rust step -> matching Python baseline key
     "inter_mix": "intermix",
     "mix_rows": "mixrows",
@@ -131,11 +132,22 @@ def bench_image(z: dict, runs: int) -> dict:
         "decrypt_3_threads": (lambda: dna_core.decrypt(z["cipher"], *keys), z["image"]),
     }
 
-    result: dict = {"forward": {}, "reverse": {}, "chain": {}}
+    def end_to_end() -> np.ndarray:
+        return dna_core.encrypt(z["image"], *dna_core.derive_keys(BASELINE_KEY, h, w))
+
+    result: dict = {"forward": {}, "reverse": {}, "chain": {}, "keys": {}}
     for group, steps in (("forward", forward), ("reverse", reverse), ("chain", chain)):
         for name, (fn, expected) in steps.items():
             seconds, got = median_time(fn, runs)
             result[group][name] = {"seconds": seconds, "match": same(got, expected)}
+    seconds, got = median_time(lambda: dna_core.derive_keys(BASELINE_KEY, h, w), runs)
+    match = all(np.array_equal(a, b) for a, b in zip(got, keys, strict=True))
+    result["keys"]["derive_keys"] = {"seconds": seconds, "match": match}
+    seconds, got = median_time(end_to_end, runs)
+    result["keys"]["key_and_encrypt"] = {
+        "seconds": seconds,
+        "match": same(got, z["cipher"]),
+    }
     return result
 
 
@@ -211,11 +223,30 @@ def render(report: dict, python: dict) -> str:
             "Speedup 3",
         ]
         chain_tables += [f"### {direction.capitalize()}", table(header, rows)]
-    key_rows = [[n, f"{python[n]['build_params']:.2f} s"] for n in names]
+    key_rows, e2e_rows = [], []
+    for n in names:
+        py, rust = python[n], report["images"][n]["keys"]
+        derive, e2e = rust["derive_keys"]["seconds"], rust["key_and_encrypt"]["seconds"]
+        key_rows.append(
+            [
+                n,
+                f"{py['build_params']:.2f} s",
+                fmt_time(derive),
+                f"{py['build_params'] / derive:,.0f}×",
+            ]
+        )
+        e2e_rows.append(
+            [
+                n,
+                f"{py['encrypt_total']:.2f} s",
+                fmt_time(e2e),
+                f"{py['encrypt_total'] / e2e:,.0f}×",
+            ]
+        )
     all_match = all(
         v["match"]
         for n in names
-        for g in ("forward", "reverse", "chain")
+        for g in ("forward", "reverse", "chain", "keys")
         for v in report["images"][n][g].values()
     )
     parts = [
@@ -243,11 +274,13 @@ def render(report: dict, python: dict) -> str:
         "Python encrypt is the sum of its 7 step timings; Python decrypt is the "
         "measured total minus key setup. With 3 threads each colour channel runs on "
         "its own core after inter-channel mixing; the output is identical.",
-        "### Key setup (Python, not ported)",
-        "Deriving the IV, rule maps and DSM from the key (`build_params`) still runs "
-        "in Python for both backends, so with the Rust backend it is now most of an "
-        "end-to-end call.",
-        table(["Image", "Key setup"], key_rows),
+        "### Key setup (`dna_core.derive_keys` vs `build_params`)",
+        "Deriving the IV, rule maps and DSM from the key. Rust reproduces Python's "
+        "floating-point and Decimal rounding exactly, so all values are identical.",
+        table(["Image", "Python", "Rust", "Speedup"], key_rows),
+        "### End to end encryption (key setup + encrypt, 3 threads)",
+        "What `encrypt_image(..., backend='rust')` does, against Python's measured total.",
+        table(["Image", "Python", "Rust", "Speedup"], e2e_rows),
         f"ACM is {acm_share:.0%} of the single-thread Rust encryption at {largest}: it repeats "
         "its swaps k times (k = largest prime below half the side, 509 at 1024), so "
         "it is the step to optimise next.",

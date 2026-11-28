@@ -9,71 +9,81 @@
     "fruits_256x256": {
       "forward": {
         "inter_mix": {
-          "seconds": 9.337498340755701e-05,
+          "seconds": 0.00010258302791044116,
           "match": true
         },
         "mix_rows": {
-          "seconds": 0.0008290830301120877,
+          "seconds": 0.0008362089865840971,
           "match": true
         },
         "apply_acm": {
-          "seconds": 0.03416270902380347,
+          "seconds": 0.032827834016643465,
           "match": true
         },
         "spiral_mixing": {
-          "seconds": 0.004702791979070753,
+          "seconds": 0.00476366700604558,
           "match": true
         },
         "dna_encode": {
-          "seconds": 0.0007135829655453563,
+          "seconds": 0.0007595000206492841,
           "match": true
         },
         "dna_substitute": {
-          "seconds": 0.0018685410032048821,
+          "seconds": 0.001898874994367361,
           "match": true
         },
         "dna_decode": {
-          "seconds": 0.0007688329787924886,
+          "seconds": 0.000765583012253046,
           "match": true
         }
       },
       "reverse": {
         "dna_rev_substitute": {
-          "seconds": 0.0018717499915510416,
+          "seconds": 0.0019120419747196138,
           "match": true
         },
         "rev_spiral_mixing": {
-          "seconds": 0.0033465830492787063,
+          "seconds": 0.0033847909653559327,
           "match": true
         },
         "rev_apply_acm": {
-          "seconds": 0.0325527090462856,
+          "seconds": 0.03245075000450015,
           "match": true
         },
         "rev_mix_rows": {
-          "seconds": 0.0002000840031541884,
+          "seconds": 0.00020145898452028632,
           "match": true
         },
         "rev_inter_mix": {
-          "seconds": 0.00011462497059255838,
+          "seconds": 0.0001147910370491445,
           "match": true
         }
       },
       "chain": {
         "encrypt_1_thread": {
-          "seconds": 0.04141850001178682,
+          "seconds": 0.043174542021006346,
           "match": true
         },
         "encrypt_3_threads": {
-          "seconds": 0.015000707993749529,
+          "seconds": 0.015531875018496066,
           "match": true
         },
         "decrypt_1_thread": {
-          "seconds": 0.039550542016513646,
+          "seconds": 0.039669624995440245,
           "match": true
         },
         "decrypt_3_threads": {
-          "seconds": 0.014315541018731892,
+          "seconds": 0.01410800003213808,
+          "match": true
+        }
+      },
+      "keys": {
+        "derive_keys": {
+          "seconds": 0.0006434589740820229,
+          "match": true
+        },
+        "key_and_encrypt": {
+          "seconds": 0.015702082950156182,
           "match": true
         }
       }
@@ -81,71 +91,81 @@
     "fruits512_512x512": {
       "forward": {
         "inter_mix": {
-          "seconds": 0.0003486250061541796,
+          "seconds": 0.00035333301639184356,
           "match": true
         },
         "mix_rows": {
-          "seconds": 0.0032146250014193356,
+          "seconds": 0.0033595419954508543,
           "match": true
         },
         "apply_acm": {
-          "seconds": 0.25872125005116686,
+          "seconds": 0.25790387496817857,
           "match": true
         },
         "spiral_mixing": {
-          "seconds": 0.018803915998432785,
+          "seconds": 0.018752625037450343,
           "match": true
         },
         "dna_encode": {
-          "seconds": 0.0028177499771118164,
+          "seconds": 0.002853750018402934,
           "match": true
         },
         "dna_substitute": {
-          "seconds": 0.007666375022381544,
+          "seconds": 0.0075395830208435655,
           "match": true
         },
         "dna_decode": {
-          "seconds": 0.0030525830225087702,
+          "seconds": 0.003028791048564017,
           "match": true
         }
       },
       "reverse": {
         "dna_rev_substitute": {
-          "seconds": 0.007534292002674192,
+          "seconds": 0.007520916988141835,
           "match": true
         },
         "rev_spiral_mixing": {
-          "seconds": 0.01327649998711422,
+          "seconds": 0.013174249965231866,
           "match": true
         },
         "rev_apply_acm": {
-          "seconds": 0.25964800000656396,
+          "seconds": 0.25718320795567706,
           "match": true
         },
         "rev_mix_rows": {
-          "seconds": 0.0007917079492472112,
+          "seconds": 0.0007867919630371034,
           "match": true
         },
         "rev_inter_mix": {
-          "seconds": 0.0004556670319288969,
+          "seconds": 0.0004497499903663993,
           "match": true
         }
       },
       "chain": {
         "encrypt_1_thread": {
-          "seconds": 0.2944164589862339,
+          "seconds": 0.29195799998706207,
           "match": true
         },
         "encrypt_3_threads": {
-          "seconds": 0.10525995801435784,
+          "seconds": 0.10402958298800513,
           "match": true
         },
         "decrypt_1_thread": {
-          "seconds": 0.28697029198519886,
+          "seconds": 0.2841516659827903,
           "match": true
         },
         "decrypt_3_threads": {
-          "seconds": 0.1020337080117315,
+          "seconds": 0.10106487502343953,
+          "match": true
+        }
+      },
+      "keys": {
+        "derive_keys": {
+          "seconds": 0.002009832998737693,
+          "match": true
+        },
+        "key_and_encrypt": {
+          "seconds": 0.10593775002053007,
           "match": true
         }
       }
@@ -153,71 +173,81 @@
     "fruits1024_1024x1024": {
       "forward": {
         "inter_mix": {
-          "seconds": 0.0014128749608062208,
+          "seconds": 0.0014465409913100302,
           "match": true
         },
         "mix_rows": {
-          "seconds": 0.013318375044036657,
+          "seconds": 0.013001083978451788,
           "match": true
         },
         "apply_acm": {
-          "seconds": 2.098100917006377,
+          "seconds": 2.0846812920062803,
           "match": true
         },
         "spiral_mixing": {
-          "seconds": 0.07594879099633545,
+          "seconds": 0.0753676249878481,
           "match": true
         },
         "dna_encode": {
-          "seconds": 0.011991208011750132,
+          "seconds": 0.011895500007085502,
           "match": true
         },
         "dna_substitute": {
-          "seconds": 0.030097957991529256,
+          "seconds": 0.030054374947212636,
           "match": true
         },
         "dna_decode": {
-          "seconds": 0.012102790991775692,
+          "seconds": 0.012064750015269965,
           "match": true
         }
       },
       "reverse": {
         "dna_rev_substitute": {
-          "seconds": 0.030114582972601056,
+          "seconds": 0.029942625027615577,
           "match": true
         },
         "rev_spiral_mixing": {
-          "seconds": 0.05299999995622784,
+          "seconds": 0.05262354196747765,
           "match": true
         },
         "rev_apply_acm": {
-          "seconds": 2.1385218749637716,
+          "seconds": 2.092279292002786,
           "match": true
         },
         "rev_mix_rows": {
-          "seconds": 0.0031756249954923987,
+          "seconds": 0.003120165958534926,
           "match": true
         },
         "rev_inter_mix": {
-          "seconds": 0.0018509159563109279,
+          "seconds": 0.001817749987822026,
           "match": true
         }
       },
       "chain": {
         "encrypt_1_thread": {
-          "seconds": 2.2908616249915212,
+          "seconds": 2.225719249981921,
           "match": true
         },
         "encrypt_3_threads": {
-          "seconds": 0.8238233340089209,
+          "seconds": 0.7870530420332216,
           "match": true
         },
         "decrypt_1_thread": {
-          "seconds": 2.239041124994401,
+          "seconds": 2.2031012499937788,
           "match": true
         },
         "decrypt_3_threads": {
-          "seconds": 0.7944846670143306,
+          "seconds": 0.7767524999799207,
+          "match": true
+        }
+      },
+      "keys": {
+        "derive_keys": {
+          "seconds": 0.00767979200463742,
+          "match": true
+        },
+        "key_and_encrypt": {
+          "seconds": 0.8068450000137091,
           "match": true
         }
       }
