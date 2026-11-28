@@ -212,3 +212,28 @@ def test_rev_spiral_mixing_matches_python_on_any_shape(
             dna_core.rev_spiral_mixing(mat)
         return
     assert np.array_equal(dna_core.rev_spiral_mixing(mat), expected)
+
+
+@pytest.mark.skipif(not NPZ_FILES, reason="no baseline/*.npz (run `make baseline`)")
+def test_rust_decryption_chain_recovers_image(baseline: dict) -> None:
+    """Rust reverse steps (Python reverse ACM in the middle) decrypt the cipher."""
+    for name in ("dna_encode", "dna_rev_substitute", "dna_decode", "rev_spiral_mixing"):
+        require(name)
+    require("rev_mix_rows")
+    require("rev_inter_mix")
+    image, cipher = baseline["image"], baseline["cipher"]
+    h, w = image.shape[:2]
+    rm1, rm3, rm4 = (rule_map(baseline[k]) for k in ("rm1", "rm3", "rm4"))
+    dsm, iv = codes(baseline["dsm"]), baseline["iv"].astype(np.uint8)
+
+    b, g, r = (np.ascontiguousarray(c) for c in cv2.split(cipher))
+    planes = []
+    for c in (r, g, b):
+        bases = dna_core.dna_encode(c, rm4)
+        bases = dna_core.dna_rev_substitute(bases, dsm, rm3)
+        planes.append(dna_core.dna_decode(bases, rm1).reshape(h, w))
+    planes = [dna_core.rev_spiral_mixing(p) for p in planes]
+    planes = Decryption(cipher).applyRevACM_numba(*planes)
+    planes = [dna_core.rev_mix_rows(np.ascontiguousarray(p), iv) for p in planes]
+    rr, gg, bb = dna_core.rev_inter_mix(*planes)
+    assert np.array_equal(cv2.merge((bb, gg, rr)), image)
