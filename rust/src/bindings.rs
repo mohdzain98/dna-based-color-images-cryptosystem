@@ -1,0 +1,79 @@
+//! Python-facing functions: convert NumPy arrays, validate shapes, map errors.
+
+use numpy::ndarray::ArrayView2;
+use numpy::{IntoPyArray, PyArray2, PyReadonlyArray1, PyReadonlyArray2};
+use pyo3::exceptions::{PyIndexError, PyValueError};
+use pyo3::prelude::*;
+
+use crate::mixing::{inter_mix_planes, mix_rows_plane};
+use crate::operator::operate;
+use crate::spiral::spiral_mixing_plane;
+
+type Planes<'py> = (
+    Bound<'py, PyArray2<u8>>,
+    Bound<'py, PyArray2<u8>>,
+    Bound<'py, PyArray2<u8>>,
+);
+
+fn same_shape(arrays: &[ArrayView2<u8>]) -> PyResult<()> {
+    if arrays.windows(2).any(|w| w[0].dim() != w[1].dim()) {
+        return Err(PyValueError::new_err("shapes differ"));
+    }
+    Ok(())
+}
+
+/// Apply `op` element-wise to two arrays of the same shape.
+#[pyfunction]
+pub fn apply_operator<'py>(
+    py: Python<'py>,
+    a: PyReadonlyArray2<'py, u8>,
+    b: PyReadonlyArray2<'py, u8>,
+) -> PyResult<Bound<'py, PyArray2<u8>>> {
+    let (a, b) = (a.as_array(), b.as_array());
+    same_shape(&[a, b])?;
+    Ok(operate(a, b).into_pyarray(py))
+}
+
+/// Python entry for step 1: inter_mix(r, g, b) -> (rd, gd, bd).
+#[pyfunction]
+pub fn inter_mix<'py>(
+    py: Python<'py>,
+    r: PyReadonlyArray2<'py, u8>,
+    g: PyReadonlyArray2<'py, u8>,
+    b: PyReadonlyArray2<'py, u8>,
+) -> PyResult<Planes<'py>> {
+    let (r, g, b) = (r.as_array(), g.as_array(), b.as_array());
+    same_shape(&[r, g, b])?;
+    let (rd, gd, bd) = inter_mix_planes(r, g, b);
+    Ok((
+        rd.into_pyarray(py),
+        gd.into_pyarray(py),
+        bd.into_pyarray(py),
+    ))
+}
+
+/// Python entry for step 2: mix_rows(channel, iv) -> channel.
+#[pyfunction]
+pub fn mix_rows<'py>(
+    py: Python<'py>,
+    channel: PyReadonlyArray2<'py, u8>,
+    iv: PyReadonlyArray1<'py, u8>,
+) -> PyResult<Bound<'py, PyArray2<u8>>> {
+    let channel = channel.as_array();
+    let iv = iv.as_array();
+    if iv.len() < channel.nrows() {
+        return Err(PyValueError::new_err("iv needs one value per row"));
+    }
+    let iv: Vec<u8> = iv.iter().copied().collect();
+    Ok(mix_rows_plane(channel, &iv).into_pyarray(py))
+}
+
+/// Python entry for step 4: spiral_mixing(channel) -> channel.
+#[pyfunction]
+pub fn spiral_mixing<'py>(
+    py: Python<'py>,
+    channel: PyReadonlyArray2<'py, u8>,
+) -> PyResult<Bound<'py, PyArray2<u8>>> {
+    let out = spiral_mixing_plane(channel.as_array()).map_err(PyIndexError::new_err)?;
+    Ok(out.into_pyarray(py))
+}
