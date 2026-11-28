@@ -3,7 +3,7 @@
 //! Ported step by step from `src/cryptosystem.py`; every function must match
 //! the Python baseline in `baseline/` byte for byte.
 
-use numpy::ndarray::Zip;
+use numpy::ndarray::{Array2, ArrayView2, Zip};
 use numpy::{IntoPyArray, PyArray2, PyReadonlyArray2};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
@@ -15,6 +15,32 @@ pub fn op(a: u8, b: u8) -> u8 {
     ((u32::from(a) + 1) * (u32::from(b) + 1) % 257 - 1) as u8
 }
 
+/// Apply `op` element-wise; callers must pass arrays of the same shape.
+fn operate(a: ArrayView2<u8>, b: ArrayView2<u8>) -> Array2<u8> {
+    Zip::from(&a).and(&b).map_collect(|&x, &y| op(x, y))
+}
+
+/// Inter-channel mixing: each new channel mixes in the channels before it.
+///
+/// rd = r ⊗ (g ⊗ b), gd = g ⊗ (rd ⊗ b), bd = b ⊗ (rd ⊗ gd).
+pub fn inter_mix_planes(
+    r: ArrayView2<u8>,
+    g: ArrayView2<u8>,
+    b: ArrayView2<u8>,
+) -> (Array2<u8>, Array2<u8>, Array2<u8>) {
+    let rd = operate(r, operate(g, b).view());
+    let gd = operate(g, operate(rd.view(), b).view());
+    let bd = operate(b, operate(rd.view(), gd.view()).view());
+    (rd, gd, bd)
+}
+
+fn same_shape(arrays: &[ArrayView2<u8>]) -> PyResult<()> {
+    if arrays.windows(2).any(|w| w[0].dim() != w[1].dim()) {
+        return Err(PyValueError::new_err("shapes differ"));
+    }
+    Ok(())
+}
+
 /// Apply `op` element-wise to two arrays of the same shape.
 #[pyfunction]
 fn apply_operator<'py>(
@@ -23,16 +49,38 @@ fn apply_operator<'py>(
     b: PyReadonlyArray2<'py, u8>,
 ) -> PyResult<Bound<'py, PyArray2<u8>>> {
     let (a, b) = (a.as_array(), b.as_array());
-    if a.dim() != b.dim() {
-        return Err(PyValueError::new_err("shapes differ"));
-    }
-    let out = Zip::from(&a).and(&b).map_collect(|&x, &y| op(x, y));
-    Ok(out.into_pyarray(py))
+    same_shape(&[a, b])?;
+    Ok(operate(a, b).into_pyarray(py))
+}
+
+type Planes<'py> = (
+    Bound<'py, PyArray2<u8>>,
+    Bound<'py, PyArray2<u8>>,
+    Bound<'py, PyArray2<u8>>,
+);
+
+/// Python entry for step 1: inter_mix(r, g, b) -> (rd, gd, bd).
+#[pyfunction]
+fn inter_mix<'py>(
+    py: Python<'py>,
+    r: PyReadonlyArray2<'py, u8>,
+    g: PyReadonlyArray2<'py, u8>,
+    b: PyReadonlyArray2<'py, u8>,
+) -> PyResult<Planes<'py>> {
+    let (r, g, b) = (r.as_array(), g.as_array(), b.as_array());
+    same_shape(&[r, g, b])?;
+    let (rd, gd, bd) = inter_mix_planes(r, g, b);
+    Ok((
+        rd.into_pyarray(py),
+        gd.into_pyarray(py),
+        bd.into_pyarray(py),
+    ))
 }
 
 #[pymodule]
 fn dna_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(apply_operator, m)?)?;
+    m.add_function(wrap_pyfunction!(inter_mix, m)?)?;
     Ok(())
 }
 
